@@ -1,5 +1,7 @@
 # Telegram Bridge
 
+**English** | [简体中文](README.zh-CN.md) | [Português (Brasil)](README.pt-BR.md) | [Español](README.es.md)
+
 An Orca `trusted-worker` + `components` sidebar plugin that connects Telegram bots to your local Orca bots for real-time two-way chat. Each **bridge** links one Telegram bot to one Orca bot; run as many bridges as you like.
 
 Based on the original plugin by [HenryMa96](https://github.com/henryma96/orca-telegram-bridge).
