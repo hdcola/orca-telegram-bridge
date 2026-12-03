@@ -237,6 +237,8 @@ test('an unaddressed group message gets its reply rule instead of "will be sent 
   }
   const plain = (await bodyFor()).split('\n')
   assert.match(plain[1], /will be sent back to Telegram/)
+  assert.match(plain[1], /do not use `orca orchestration reply`/)
+  assert.match(plain[1], /plugin:telegram-bridge/)
   assert.match(plain[2], /^To send an image or file/)
   assert.equal(/not addressed to you/.test(plain.join('\n')), false)
 
@@ -252,6 +254,7 @@ test('an unaddressed group message gets its reply rule instead of "will be sent 
   assert.match(helpful[1], /^This group message was not addressed to you\. Reply only if you can clearly help/)
   assert.match(helpful[2], /^To send an image or file/)
   assert.equal(/will be sent back/.test(helpful.join('\n')), false)
+  assert.match(helpful[1], /do not use `orca orchestration reply`/)
 })
 
 test('a reply or forward reaches the bot as quoted content in a nonce fence, before the user text', async () => {

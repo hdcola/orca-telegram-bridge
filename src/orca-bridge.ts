@@ -687,7 +687,7 @@ const UNADDRESSED_GROUP_LINES: Record<GroupReply, string> = {
   mentioned:
     'This group message was not addressed to you. Read it for context only and do not reply: answer exactly NO_REPLY. Nothing you write is sent to Telegram.',
   helpful:
-    'This group message was not addressed to you. Reply only if you can clearly help with it; otherwise answer exactly NO_REPLY. A reply is sent back to the group (use standard Markdown tables; avoid wide ASCII box tables).',
+    'This group message was not addressed to you. Reply only if you can clearly help with it; otherwise answer exactly NO_REPLY. A reply is sent back to the group (use standard Markdown tables; avoid wide ASCII box tables). Write it in your final chat message itself; do not use `orca orchestration reply` or send mail to plugin:telegram-bridge, as nothing reaches Telegram that way.',
   learn:
     'You are in learning mode in this Telegram group: below is a batch of the messages people sent there since the last batch, one per line as "[time] sender: text" (the further lines of a message are indented). Read them and learn from them as your instructions (SOUL.md) say. Never reply, even when a message mentions or asks you: answer exactly NO_REPLY. Nothing you write is sent to Telegram.'
 }
@@ -758,7 +758,7 @@ export async function dispatchToOrcaBotAndWait(
     // so the two never contradict each other.
     groupReply
       ? UNADDRESSED_GROUP_LINES[groupReply]
-      : 'Reply directly in this chat; your final message will be sent back to Telegram (use standard Markdown tables; avoid wide ASCII box tables).',
+      : 'Reply directly in this chat; your final message will be sent back to Telegram (use standard Markdown tables; avoid wide ASCII box tables). Write your answer in that final chat message itself; do not use `orca orchestration reply` or send mail to plugin:telegram-bridge, as nothing reaches Telegram that way.',
     ...(silent
       ? []
       : [
