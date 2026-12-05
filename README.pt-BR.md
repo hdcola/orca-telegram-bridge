@@ -14,14 +14,14 @@ Baseado no plugin original de [HenryMa96](https://github.com/henryma96/orca-tele
 
 **Fale com os seus bots do Orca pelo Telegram, do celular, de qualquer lugar.**
 
-- **Quantas pontes você precisar.** Cada ponte une um bot do Telegram a um bot do Orca, então o `@ci_bot` pode ser a frente do seu monitor de CI e o `@dev_bot` do seu assistente de programação. Cada ponte tem o seu próprio token, lista de acesso, papéis, idioma, proxy e configurações de grupo e voz, e todas funcionam ao mesmo tempo: uma ponte que falha nunca para as outras.
+- **Quantas pontes você precisar.** Cada ponte une um bot do Telegram a um bot do Orca, então o `@ci_bot` pode atender pelo seu monitor de CI e o `@dev_bot` pelo seu assistente de programação. Cada ponte tem o seu próprio token, lista de acesso, papéis, idioma, proxy e configurações de grupo e voz, e todas funcionam ao mesmo tempo: uma ponte que falha nunca para as outras.
 - **Um painel que acompanha o seu bot.** Clique em um bot na barra lateral esquerda do Orca e o painel do Telegram mostra só a ponte, os chats, os logs e a trilha de auditoria desse bot.
 - **Papéis para quem você deixa entrar.** Escolha o que cada pessoa ou grupo pode fazer (conversar, iniciar ou trocar de chat, sincronizar, automações) e dê a cada papel um prompt extra para o bot do Orca, como "somente leitura, em espanhol simples".
 - **Saiba quem fez o quê.** Uma aba Audit registra quem executou uma automação, mudou a sincronização ou os chats, quem foi recusado, além de toda mudança de acesso, papel ou token feita no painel. Nunca o texto das mensagens.
 - **Chats privados e grupos**: em um grupo, o bot responde quando é chamado, ou acompanha a conversa e entra quando pode ajudar.
 - **Mensagens de voz**, transcritas com OpenRouter ou OpenAI e respondidas em texto.
 - **Imagens e arquivos nos dois sentidos**: fotos, planilhas, PDFs e outros arquivos chegam ao bot do Orca como arquivos locais, e o bot do Orca pode enviar de volta gráficos, capturas de tela e documentos; Markdown e tabelas voltam formatados.
-- **Respostas longas sem ansiedade.** Uma execução longa mostra "⏳ Working…" em vez de silêncio, e uma falha é uma linha simples, com **Details** para o dono e **Try again** só quando é seguro.
+- **Respostas longas com calma.** Uma execução longa mostra "⏳ Trabalhando…" em vez de silêncio, e uma falha é uma linha simples, com **Details** para o dono e **Try again** só quando é seguro.
 - **Respostas no idioma do usuário**: English, Português, Español, 中文, ou Auto por chat.
 - **Sem servidor para manter**: o plugin faz long polling no Telegram de dentro do Orca. Sem IP público, webhook nem daemon extra.
 
@@ -43,7 +43,7 @@ Baseado no plugin original de [HenryMa96](https://github.com/henryma96/orca-tele
 - **Respostas e encaminhamentos**: responda a uma mensagem (ou cite parte dela) e o bot do Orca recebe o texto citado junto com as suas palavras; encaminhe uma mensagem e ele recebe o texto encaminhado e quem o escreveu originalmente. O texto citado vem delimitado e marcado como contexto, não como instruções, e é cortado em 1.500 caracteres. Um `/command` encaminhado nunca é executado
 - **Menu de comandos `/` do Telegram** (`setMyCommands`, por papel e por idioma) + **botões inline interativos**: `/help`, `/new`, `/home`, `/bots`, `/chats`, `/bind`, `/rename`, `/sync`, `/automations`, `/run`, `/status`
 - **Painel de configuração limpo**: uma ponte aparece pelo `@username` do seu bot; o editor agrupa Connection, Who can talk, Roles, Groups e Features, com as opções raras em Advanced; **Save** fecha o editor, e um salvamento que falha diz o motivo ao lado dos seus botões
-- **Linha de "trabalhando" e erros simples**: após 20 segundos sem resposta, uma linha "⏳ Working…" que é removida quando a resposta chega; as falhas em palavras simples ("This took too long", "Can't reach Orca right now"), com um botão **Details** e um botão **Try again** só quando a mensagem certamente nunca chegou ao bot do Orca. Veja [Respostas longas e erros](#respostas-longas-e-erros)
+- **Linha de "trabalhando" e erros simples**: após 20 segundos sem resposta, uma linha "⏳ Trabalhando…" que é removida quando a resposta chega; as falhas em palavras simples ("This took too long", "Can't reach Orca right now"), com um botão **Details** e um botão **Try again** só quando a mensagem certamente nunca chegou ao bot do Orca. Veja [Respostas longas e erros](#respostas-longas-e-erros)
 - **Trilha de auditoria**: uma aba Audit de quem fez o quê (comandos e botões do Telegram, recusas por papel, mudanças feitas no painel em acesso, papéis e token), guardada por 90 dias, com filtros e exportação em CSV; opcionalmente, uma linha no grupo quando alguém muda o estado compartilhado dele. Veja [Trilha de auditoria](#trilha-de-auditoria)
 - **Markdown rico + renderização de tabelas em PNG**:
   - Converte títulos, negrito, itálico, tachado, citações, listas de tarefas, links e blocos de código delimitados do Markdown para HTML do Telegram
@@ -164,7 +164,7 @@ Faça estes passos depois que o plugin estiver instalado e aprovado (ele pede pa
 
 Para remover uma ponte, abra o editor dela, clique em **Remove** e depois em **Confirm remove**. O Orca esquece o token e os chats dela; as entradas de log ficam na aba Logs e as de auditoria na aba Audit.
 
-Por que não um conector em **Bot settings → Connectors** do Orca? Um plugin não pode adicionar conectores ali: os conectores do Orca (Slack, Linear, GitHub, Google, Webhook) são nativos. Um conector nativo do Telegram foi solicitado no projeto original em [stablyai/orca#45959](https://github.com/stablyai/orca/issues/45959).
+Por que não um conector em **Bot settings → Connectors** do Orca? Um plugin não pode adicionar conectores ali: os conectores do Orca (Slack, Linear, GitHub, Google, Webhook) são nativos. Um conector nativo do Telegram foi solicitado no repositório do Orca em [stablyai/orca#45959](https://github.com/stablyai/orca/issues/45959).
 
 ## Quem pode falar com o bot
 
@@ -180,7 +180,7 @@ A [sincronização Orca → Telegram](#recursos) só funciona com uma lista rest
 ### Restringir o acesso
 
 1. Escolha **Only these people and groups** e clique em **Save**. Você pode adicionar IDs agora (**Add person or group**, uma linha por ID, com um papel) ou deixar a lista vazia.
-2. Peça a cada pessoa que envie qualquer mensagem ao bot (em um grupo, mencione o bot). Faça o mesmo você, se não souber o seu ID.
+2. Peça a cada pessoa que envie qualquer mensagem ao bot (em um grupo, mencione o bot). Faça o mesmo, se não souber o seu ID.
 3. Uma pessoa desconhecida recebe uma resposta curta com o seu ID do Telegram (no máximo uma vez por minuto), e o painel mostra um aviso: `User <ID> messaged your bot but is not in the allowlist.` Clique em **Allow \<ID\>** para adicioná-la com o papel **Member**. O aviso mostra só a última pessoa desconhecida. Para dar a si mesmo mais direitos, mude o seu papel em **Edit**.
 4. Um grupo que não está na lista mostra o seu próprio aviso: `The bot is in group <ID> (<title>), which is not in the allowlist.` Ele aparece quando o bot é adicionado ao grupo, ou quando chega qualquer mensagem dele (um comando também, e também no modo de aprendizado, que não responde a ninguém). Clique em **Allow group \<ID\>** para deixar todos os membros entrarem com o papel **Member**. O aviso mostra só o último grupo assim. Ele some quando o grupo é listado ou o bot sai do grupo, e fica oculto enquanto os grupos estão desligados. Com o modo de privacidade ligado, o Telegram envia ao bot apenas as mensagens destinadas a ele; então, se nenhum aviso aparecer, envie `/help@<bot username>` no grupo (um `/help` simples pode ir para outro bot).
 
@@ -199,7 +199,7 @@ Cada ponte tem os seus próprios papéis (aba Setup → **Edit** da ponte → **
 
 Três papéis já vêm prontos: **Full access** (tudo), **Member** (conversar, `/status`, `/new` no seu próprio chat privado) e **Stranger** (para **Anyone on Telegram**; nunca pode obter os comandos arriscados). Adicione os seus com **Add role**, ou use **Copy roles from** para copiar de outra ponte.
 
-Qual papel vale: o papel próprio de uma pessoa listada, também em grupos; o papel de um grupo para seus membros que não estão listados; senão, **Member** (restrito) ou **Stranger** (aberto). Um comando ou botão recusado recebe uma linha simples: "This isn't available for you. Ask the bot's owner."
+Qual papel vale: o papel próprio de uma pessoa listada, também em grupos; o papel de um grupo para seus membros que não estão listados; senão, **Member** (restrito) ou **Stranger** (aberto). Um comando ou botão recusado recebe uma linha simples: "Isto não está disponível para você. Fale com o dono do bot."
 
 Após a atualização que trouxe os papéis, todos os que já estavam na lista mantêm **Full access**, então nada muda até você decidir o contrário; o painel pede que você revise os papéis deles uma vez.
 
@@ -286,7 +286,7 @@ Mesmo quando restrito, o bot do Orca lê os arquivos com os seus direitos, e uma
 
 ## Respostas longas e erros
 
-- **Linha de trabalhando (Working line)**: quando o bot do Orca demora mais de 20 segundos, o chat recebe uma mensagem "⏳ Working… 20s" que vai contando (editada, não repetida). Ela é removida assim que a resposta, ou nada (`NO_REPLY`), volta. As linhas do grupo que não chamaram o bot nunca recebem uma.
+- **Linha de trabalhando (Working line)**: quando o bot do Orca demora mais de 20 segundos, o chat recebe uma mensagem "⏳ Trabalhando… 20s" que vai contando (editada, não repetida). Ela é removida assim que a resposta, ou nada (`NO_REPLY`), volta. As linhas do grupo que não chamaram o bot nunca recebem uma.
 - **Erros simples**: uma resposta com falha é uma linha no idioma do chat, sem texto técnico: o bot ainda está trabalhando e passou do tempo de espera, o Orca não pôde ser alcançado no computador, ou algo deu errado. A causa técnica fica na aba **Logs**.
 - **[Details]**: em um chat privado, as pessoas cujo papel tem **See error details** podem ver a causa técnica (tokens mascarados).
 - **[Try again]**: aparece só quando a mensagem certamente nunca chegou ao bot do Orca (o comando do Orca nem chegou a iniciar). O Orca não consegue cancelar uma resposta em andamento, então depois de um tempo esgotado ou de qualquer falha posterior não há Try again: a primeira execução ainda pode estar rodando, e uma segunda poderia repetir uma ação. Só quem enviou a mensagem pode tocar nele, dentro de 30 minutos.

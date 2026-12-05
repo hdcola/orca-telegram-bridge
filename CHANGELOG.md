@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.18.0](https://github.com/drecchia/orca-telegram-bridge/compare/v0.17.3...v0.18.0) (2026-12-05)
+
+
+### Features
+
+* **panel:** show the panel in Orca's UI language (en, pt-BR, es, zh-CN) ([#32](https://github.com/drecchia/orca-telegram-bridge/issues/32)) ([1844fb5](https://github.com/drecchia/orca-telegram-bridge/commit/1844fb5839f4585526547a0da89a5285283f7f0e))
+
+
+### Bug Fixes
+
+* tell bots to answer in the chat, not via orchestration reply ([ca5da5a](https://github.com/drecchia/orca-telegram-bridge/commit/ca5da5a5a6ae64d3c01dec23a6585ae3f947485d))
+* tell bots to answer in the chat, not via orchestration reply ([ac5f666](https://github.com/drecchia/orca-telegram-bridge/commit/ac5f666e3fdf3696f2a2257c53667d5a8ea6fc9c))
+
 ## [0.17.3](https://github.com/drecchia/orca-telegram-bridge/compare/v0.17.2...v0.17.3) (2026-12-02)
 
 
