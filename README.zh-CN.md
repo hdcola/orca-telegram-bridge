@@ -32,6 +32,7 @@
 - **开放或受限访问**：Telegram 上的任何人，或只有你列出的 Telegram 用户和群组 ID，并可在侧边栏面板中一键 **允许（Allow）**。参见[谁可以与机器人对话](#谁可以与机器人对话)
 - **角色**：按桥接设置，每个人或群组可使用哪些命令（`/new`、`/home`、`/bind` 的私聊和群组权限分开管理）、可运行哪些自动化，以及给 Orca 机器人的额外提示。内置角色：Full access、Member，以及面向 Telegram 上任何人的 Stranger。拒绝时只有一行简明的话；每个人的 `/` 菜单和 `/help` 只显示其角色允许的内容。参见[角色](#角色)
 - **Telegram 群组**：**关闭（Off）**、被呼叫时回答（`@yourbot` 提及、回复机器人，或发给它的命令），或关注对话并在被呼叫或能帮上忙时回答。参见[在群组中使用机器人](#在群组中使用机器人)
+- **面板语言**：侧边栏面板跟随 Orca 自己的界面语言：English、Português (Brasil)、Español 或 中文（任何 `pt`、`es` 或 `zh` 区域设置），其他区域设置一律使用英语。它与下面的 **Telegram 回复语言** 相互独立。日志条目、worker 的错误信息和内置角色名称（Full access、Member、Stranger）不会被翻译
 - **回复语言**：桥接自身的回复和 `/` 菜单可用 English、Português (Brasil)、Español 或 中文，或 **自动**：每个聊天使用其用户的 Telegram 语言（在得知之前使用英语），并要求 Orca 机器人用每条消息所用的语言回答
 - 通过 `orca.secrets`（操作系统密钥环）**加密存储 Bot Token**
 - **支持 HTTP 代理**（`proxyUrl` 或 `HTTPS_PROXY` / `HTTP_PROXY`）
@@ -171,7 +172,7 @@ orca plugin dev reload . --json
 每个桥接都有自己的 **谁可以聊天（Who can talk）** 选项（设置（Setup）标签页 → 该桥接的 **编辑（Edit）**）。对一个 Telegram 机器人的访问设置与另一个无关：
 
 - **Telegram 上的任何人（Anyone on Telegram）**：对所有人开放。任何找到你的机器人的 Telegram 用户，以及它所在的任何群组，都可以使用它。面板会在卡片上显示 **对所有人开放（Open to everyone）** 警告。
-- **仅限这些人和群组（Only these people and groups）**：受限。只有列出的 ID 可以使用机器人。用户 ID 允许该用户在私聊和任何群组中使用。群组 ID（负数，例如 `-1001234567890`）允许该群组的所有成员。列表可以为空：这时在你允许某人之前没有人能对话（见下文）。
+- **仅限这些人和群组（Only these people and groups）**：受限。只有列出的 ID 可以使用机器人。用户 ID 允许该用户在私聊和任何群组中使用机器人。群组 ID（负数，例如 `-1001234567890`）允许该群组的所有成员。列表可以为空：这时在你允许某人之前没有人能对话（见下文）。
 
 每个被列出的人或群组都有一个**角色**（参见[角色](#角色)），决定他们可以做什么。选择 **Telegram 上的任何人** 时，所有未列出的人都获得 **Stranger** 角色，它可以聊天，但永远无法运行自动化、更改同步或接触你的 Orca 聊天。
 
@@ -377,8 +378,8 @@ curl -sS -m 40 -w "\nhttp=%{http_code} total=%{time_total}s\n" "https://api.tele
 unset TOKEN
 ```
 
-- **两者都很快回应**（编造的返回 `401`，你的返回 `200`）：现在这条路径是通的；用它的 **启用（Active）** 开关重启桥接，并查看日志标签页。
-- **编造的很快回应，你的失败**（例如大约 16 秒后返回 `502 Bad Gateway`）：网络能到达 Telegram，但 Telegram 对那个机器人的回答失败了。其他人在 [tdlib/telegram-bot-api](https://github.com/tdlib/telegram-bot-api/issues) 中报告过个别机器人的这种情况，后来是在 Telegram 一侧自行恢复的，给同一个机器人换新令牌也没有帮助。你可以等待，或者用 `@BotFather`（`/newbot`）创建一个新机器人，并把它的令牌粘贴到该桥接的编辑器中；之后人们必须打开新机器人，群组必须重新添加它。当旧机器人恢复回答时，Telegram 会一次性投递它宕机期间发送的消息。
+- **两者都很快响应**（编造的返回 `401`，你的返回 `200`）：现在这条路径是通的；用它的 **启用（Active）** 开关重启桥接，并查看日志标签页。
+- **编造的令牌很快就有响应，你的令牌却失败**（例如大约 16 秒后返回 `502 Bad Gateway`）：网络能连到 Telegram，但 Telegram 对该机器人的响应出错了。其他人在 [tdlib/telegram-bot-api](https://github.com/tdlib/telegram-bot-api/issues) 中报告过个别机器人出现这种情况，后来是 Telegram 一侧自行恢复的，给同一个机器人换新令牌也没有用。你可以等待，或者用 `@BotFather`（`/newbot`）创建一个新机器人，并把它的令牌粘贴到该桥接的编辑器中；之后用户必须重新打开新机器人，群组也必须重新添加它。旧机器人恢复响应后，Telegram 会一次性投递它宕机期间发送的消息。
 - **两者都失败或挂起**：问题出在这台电脑与 Telegram 之间（网络、代理、VPN 或杀毒软件）；参见上一条以及桥接的 HTTP 代理设置。
 
 绝不要把机器人令牌粘贴到聊天或 bug 报告中；如果你已经这样做了，请在 `@BotFather` 中撤销它（`/mybots` → 该机器人 → **API Token** → **Revoke current token**），并把新令牌粘贴到编辑器中。
