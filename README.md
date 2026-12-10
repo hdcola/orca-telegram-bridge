@@ -220,6 +220,9 @@ Groups are off for a new bridge. Choose per bridge in the Setup tab → the brid
 
 **Learns from the conversation, never answers** posts nothing in the group: no answer, typing indicator, working line or error line. An `@mention` or a reply to the bot is read like any other line. Commands for the bot are not run and do not reach the Orca bot; buttons on older bot messages in the group do nothing. Orca-side sync skips the group's chat (private chats still sync). What the bot learns, and where it keeps it, is up to the Orca bot's `SOUL.md`.
 
+
+**Attachments in replies.** In a group, when you `@mention` the bot in a reply to a message that has a document (PDF, spreadsheet…), a photo or a voice or audio message, and the person who sent that message is a group admin (creator or administrator, checked with Telegram), the bot downloads that attachment and hands it to the Orca bot like one you sent yourself: files and photos up to Telegram's 20 MB bot limit, voice and audio transcribed like any voice message. Otherwise the Orca bot only gets the usual label, such as `[file: report.pdf]`: a message from a regular member, an anonymous admin, a forward, the bot's own message, a file over 20 MB, or a failed admin check. Admin checks are kept for 5 minutes, and **Try again** does not download the attachment a second time. Private chats are not affected: attachments you send there already go straight to the bot. This needs a mode where the bot answers when called, so it does nothing in **Learns from the conversation, never answers**.
+
 In learning mode the bridge does not send each message on its own. It saves each group's messages to a file on this computer (`~/.orca-telegram-bridge/learning/<bridge id>/<group id>.txt`), so a restart loses none. Every **Send what it learned every (hours)** hours (shown under this option; 1 to 168, default 6), it sends each group's file to the Orca bot in one message. When that works, the file is emptied and the group's Orca chat is reset, so the next batch starts a new chat: the Orca bot keeps only what it wrote down (for example in `MEMORY.md`). When it fails, the messages stay and go with the next batch. A group with no new message sends nothing. To send them before the time is up, open the bridge editor and click **Send now** under that field (shown once learning mode is saved). It sends what each group saved so far the same way and restarts the count; with nothing saved, it says so and sends nothing. Images, files and voice messages are saved as a mark (`[image]`, `[file: name]`, `[voice message]`) with their caption; their content is not sent.
 
 The mention is removed before the text goes to the Orca bot. With the two **Follows the conversation** options, each group message starts one Orca bot turn, so a busy group costs more (learning mode costs one turn per group per batch). Messages that do not call the bot never get a typing indicator or an error line in the group; problems go to the Logs tab. These options work only with **Only these people and groups**; while the bridge is open to everyone, the bot reads only messages that call it (and nothing in learning mode), so strangers in a busy group cannot start an Orca run with every line.
@@ -268,10 +271,16 @@ Then a voice message, or an audio file (mp3, m4a, ogg, wav, flac, webm), reaches
 An Orca bot can only answer in text, so the plugin gives it a convention: to send an image or a file, the bot writes it on its own line as
 
 ```markdown
-![CPU usage, last hour](C:\Users\me\AppData\Local\Temp\cpu.png)
+![CPU usage, last hour](/path/to/cpu.png)
 ```
 
+The path is an absolute path on the computer that runs Orca (`/home/…`, `C:\…`, `file://…` and `~/…` all work), or an https link.
+
 The plugin tells the Orca bot about this in every message, takes those lines out of the reply, sends the text, then sends each file with its caption. It works for direct replies and for [Orca → Telegram sync](#features).
+
+<p align="center">
+  <img src="docs/images/outbound-image-telegram.png" alt="The Orca bot's reply in a Telegram chat, a short CPU summary followed by a line chart of CPU usage over the last hour, captioned &quot;CPU usage, last hour&quot;" width="420">
+</p>
 
 - **Images** (PNG, JPEG, GIF, WEBP) go as photos. The plugin checks the file's content, not only its extension. A photo Telegram refuses (too large or too long) goes again as a file.
 - **Documents**: PDF, CSV, TSV, TXT, MD, XLSX, XLS, DOCX, DOC, PPTX, PPT, ODT, ODS, ODP.

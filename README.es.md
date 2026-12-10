@@ -222,6 +222,8 @@ Los grupos están desactivados en un puente nuevo. Elige por puente en la pesta�
 
 **Aprende de la conversación, nunca responde** no publica nada en el grupo: ni respuesta, ni indicador de escritura, ni línea de "trabajando", ni línea de error. Una `@mention` o una respuesta al bot se lee como cualquier otra línea. Los comandos para el bot no se ejecutan y no llegan al bot de Orca; los botones de mensajes antiguos del bot en el grupo no hacen nada. La sincronización del lado de Orca omite el chat del grupo (los chats privados siguen sincronizando). Lo que el bot aprende, y dónde lo guarda, depende del `SOUL.md` del bot de Orca.
 
+**Adjuntos en respuestas.** En un grupo, cuando mencionas al bot con `@` en una respuesta a un mensaje que lleva un documento (PDF, hoja de cálculo…), una foto o un mensaje de voz o audio, y quien envió ese mensaje es administrador del grupo (creador o administrador, comprobado con Telegram), el bot descarga ese adjunto y se lo pasa al bot de Orca como si lo hubieras enviado tú: archivos y fotos hasta el límite de 20 MB de los bots de Telegram, y voz y audio transcritos como cualquier mensaje de voz. En los demás casos el bot de Orca solo recibe la etiqueta habitual, como `[file: report.pdf]`: mensaje de un miembro normal, administrador anónimo, reenvío, mensaje del propio bot, archivo de más de 20 MB o comprobación de administrador fallida. Las comprobaciones de administrador se guardan 5 minutos y **Reintentar** no vuelve a descargar el adjunto. Los chats privados no cambian: los adjuntos que envías allí ya llegan directamente al bot. Requiere un modo en el que el bot responde cuando lo llaman, así que no hace nada en **Aprende de la conversación, nunca responde**.
+
 En el modo de aprendizaje, el puente no envía cada mensaje por separado. Guarda los mensajes de cada grupo en un archivo en este ordenador (`~/.orca-telegram-bridge/learning/<bridge id>/<group id>.txt`), así que un reinicio no pierde ninguno. En el intervalo fijado en **Enviar lo aprendido cada (horas) / Send what it learned every (hours)** (se muestra bajo esta opción; de 1 a 168 horas, por defecto 6), envía el archivo de cada grupo al bot de Orca en un solo mensaje. Cuando funciona, el archivo se vacía y el chat de Orca del grupo se reinicia, de modo que el siguiente lote empieza un chat nuevo: el bot de Orca conserva solo lo que anotó (por ejemplo en `MEMORY.md`). Cuando falla, los mensajes permanecen y van con el siguiente lote. Un grupo sin mensajes nuevos no envía nada. Para enviarlos antes de tiempo, abre el editor del puente y haz clic en **Enviar ahora (Send now)** bajo ese campo (se muestra una vez guardado el modo de aprendizaje). Envía de la misma manera lo que cada grupo ha guardado hasta ahora y reinicia la cuenta; si no hay nada guardado, lo dice y no envía nada. Las imágenes, los archivos y los mensajes de voz se guardan como una marca (`[image]`, `[file: name]`, `[voice message]`) con su pie; su contenido no se envía.
 
 La mención se elimina antes de que el texto vaya al bot de Orca. Con las dos opciones **Sigue la conversación (Follows the conversation)**, cada mensaje del grupo inicia un turno del bot de Orca, así que un grupo muy activo cuesta más (el modo de aprendizaje cuesta un turno por grupo por lote). Los mensajes que no llaman al bot nunca reciben indicador de escritura ni línea de error en el grupo; los problemas van a la pestaña Logs. Estas opciones solo funcionan con **Solo estas personas y grupos**; mientras el puente está abierto a todos, el bot solo lee los mensajes que lo llaman (y nada en el modo de aprendizaje), para que los desconocidos en un grupo muy activo no puedan iniciar una ejecución de Orca con cada línea.
@@ -270,10 +272,16 @@ Luego un mensaje de voz, o un archivo de audio (mp3, m4a, ogg, wav, flac, webm),
 Un bot de Orca solo puede responder en texto, así que el plugin le da una convención: para enviar una imagen o un archivo, el bot lo escribe en su propia línea así
 
 ```markdown
-![CPU usage, last hour](C:\Users\me\AppData\Local\Temp\cpu.png)
+![CPU usage, last hour](/path/to/cpu.png)
 ```
 
+La ruta es una ruta absoluta en el ordenador donde se ejecuta Orca (`/home/…`, `C:\…`, `file://…` y `~/…` funcionan), o un enlace https.
+
 El plugin informa de esto al bot de Orca en cada mensaje, quita esas líneas de la respuesta, envía el texto y luego envía cada archivo con su pie. Funciona para las respuestas directas y para la [sincronización Orca → Telegram](#funciones).
+
+<p align="center">
+  <img src="docs/images/outbound-image-telegram.png" alt="La respuesta del bot de Orca en un chat de Telegram, un breve resumen de CPU seguido de un gráfico de líneas del uso de CPU en la última hora, con el pie &quot;CPU usage, last hour&quot;" width="420">
+</p>
 
 - Las **imágenes** (PNG, JPEG, GIF, WEBP) van como fotos. El plugin comprueba el contenido del archivo, no solo su extensión. Una foto que Telegram rechaza (demasiado grande o demasiado larga) se vuelve a enviar como archivo.
 - **Documentos**: PDF, CSV, TSV, TXT, MD, XLSX, XLS, DOCX, DOC, PPTX, PPT, ODT, ODS, ODP.
