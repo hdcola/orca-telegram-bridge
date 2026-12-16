@@ -7293,13 +7293,14 @@ test('rich /tasks: the overview goes out as blocks with the same keyboard, skip_
     assert.equal(deps.editedMessages.length, 0)
     const edit = deps.rich.edited.at(-1)!
     assert.equal(edit.messageId, 901)
-    assert.deepEqual(edit.replyMarkup?.inline_keyboard.flat().map((b) => b.callback_data), ['t:i:1:needs_you:0', 't:l'])
-    const table = edit.message.blocks.find((b) => b.type === 'table')
-    assert.ok(table && table.type === 'table')
-    // the hostile title is one plain-string cell: no typed block, no url/callback field anywhere
-    assert.ok(richBlocksText(edit.message.blocks).includes('Decide *pricing* @everyone [x](tg://user?id=1) <tg-button'))
-    assert.ok(!/"(url|callback_data|href)"/.test(richBlocksText(edit.message.blocks)))
-    assert.equal(table.cells[0].length, 3) // # | Task | ❓
+    // the task's button sits in the content (same callback as the old numbered button); only Back stays at the bottom
+    assert.deepEqual(edit.replyMarkup?.inline_keyboard.flat().map((b) => b.callback_data), ['t:l'])
+    const btn = edit.message.blocks.find((b) => b.type === 'buttons')
+    assert.ok(btn && btn.type === 'buttons')
+    assert.deepEqual(btn.buttons.map((b) => [b.callback_data, b.style]), [['t:i:1:needs_you:0', 'link']])
+    // the hostile title is a plain button text: no typed block, no url field anywhere
+    assert.ok(btn.buttons[0].text.includes('Decide *pricing* @everyone [x](tg://user?id=1) <tg-button'))
+    assert.ok(!/"(url|href)"/.test(JSON.stringify(edit.message.blocks)))
   })
 })
 

@@ -483,8 +483,10 @@ const hostile = 'x *b* _i_ ||s|| ==m== `c` [l](tg://user?id=1) ![](http://e/x.pn
 // Every user-controlled string may appear only as a plain string leaf, never as a typed text object or a URL field.
 function assertOnlyPlainLeaves(blocks: RichBlock[]): void {
   const json = JSON.stringify(blocks)
-  assert.ok(!/"(url|href|callback_data|data|user_id)"/.test(json))
-  assert.ok(!/"type":"(bold|italic|code|url|mention|buttons|text_mention)"/.test(json))
+  assert.ok(!/"(url|href|data|user_id)"/.test(json))
+  assert.ok(!/"type":"(bold|italic|code|url|mention|text_mention)"/.test(json))
+  // callback_data only on `buttons` blocks, only with our own t:… strings, never text-derived
+  for (const b of blocks) if (b.type === 'buttons') for (const x of b.buttons) assert.ok(!('url' in x) && /^t:[a-z]:/.test(x.callback_data))
 }
 
 test('rich: a hostile title, question, comment and option stay plain strings in every view', () => {
@@ -514,16 +516,15 @@ test('rich: overview, group, detail, confirm, sent and gone all carry blocks; te
   assert.equal(o.rich.blocks[1].type, 'table')
   const items: BotItem[] = Array.from({ length: 7 }, (_, i) => ({ number: i + 1, title: `T${i}`, status: 'planned' }))
   const g = groupView('planned', items, 0, { redact }, labels)
-  const table = g.rich.blocks.find((b) => b.type === 'table')
-  assert.ok(table && table.type === 'table')
-  assert.equal(table.cells.length, 6) // header + 5 tasks
-  assert.deepEqual(table.cells[0].map((c) => c.text), ['#', 'Task'])
-  assert.deepEqual(table.cells[1].map((c) => c.text), ['1', '#1 T0'])
+  const btns = g.rich.blocks.filter((b) => b.type === 'buttons')
+  assert.equal(btns.length, 5)
+  assert.deepEqual(btns.map((b) => b.type === 'buttons' && b.buttons[0].text), ['#1 T0', '#2 T1', '#3 T2', '#4 T3', '#5 T4'])
   assert.ok(g.text.includes('1. #1 T0'))
   const q = groupView('needs_you', [{ number: 9, title: 'Q', status: 'needs_you', question: 'Why?' }], 0, { redact }, labels)
-  const qt = q.rich.blocks.find((b) => b.type === 'table')
-  assert.ok(qt && qt.type === 'table')
-  assert.deepEqual(qt.cells[1].map((c) => c.text), ['1', '#9 Q', 'Why?'])
+  assert.deepEqual(q.rich.blocks.slice(1), [
+    { type: 'buttons', buttons: [{ text: '#9 Q', callback_data: 't:i:9:needs_you:0', style: 'link' }], align: 'left' },
+    { type: 'paragraph', text: '❓ Why?' }
+  ])
   assert.equal(groupView('planned', [], 0, { redact }, labels).rich.blocks.length, 2)
 })
 
@@ -650,4 +651,100 @@ test('workers: only dispatch links with a title count, and a non-finite startedA
   assert.deepEqual(bad.events.map((e) => e.what.kind), ['linked'])
   const inf = detailOf([ev(1, 'linked', { links: ['dispatch:ctx_aaa'] })], { links: [wl({ startedAt: Infinity, settledAt: NaN })] }).detail
   assert.deepEqual(inf.events.map((e) => e.what.kind), ['linked'])
+})
+
+// ---- rich buttons inside the content ----
+
+import { buttonRows, isValidCallbackButton, RICH_MAX_BUTTONS_PER_ROW, type RichButton } from './rich-message'
+
+const answerable = (extra: Record<string, unknown> = {}) =>
+  detailOf([ev(1, 'commented', { text: 'Q' })], {
+    status: 'needs_you',
+    question: { eventId: 'e2', text: 'Pick one', decisions: [{ question: 'Which?', replies: [{ label: 'Yes', recommended: true }, { label: 'No' }] }] },
+    ...extra
+  }).detail
+const callbacksOf = (blocks: RichBlock[]) => blocks.flatMap((b) => (b.type === 'buttons' ? b.buttons.map((x) => x.callback_data) : []))
+const where = { group: 'needs_you' as const, page: 0 }
+
+test('buttonRows splits into blocks of at most 8, keeps order and alignment', () => {
+  const mk = (n: number): RichButton[] => Array.from({ length: n }, (_, i) => ({ text: `b${i}`, callback_data: `t:n${i}` }))
+  assert.deepEqual(buttonRows([]), [])
+  assert.equal(buttonRows(mk(8)).length, 1)
+  const rows = buttonRows(mk(17), 'center')
+  assert.deepEqual(rows.map((r) => r.type === 'buttons' && r.buttons.length), [8, 8, 1])
+  assert.ok(rows.every((r) => r.type === 'buttons' && r.align === 'center' && r.buttons.length <= RICH_MAX_BUTTONS_PER_ROW))
+  assert.deepEqual(callbacksOf(rows), mk(17).map((b) => b.callback_data))
+})
+
+test('isValidCallbackButton: 1-64 bytes (bytes, not characters) and non-empty text', () => {
+  assert.ok(isValidCallbackButton({ text: 'a', callback_data: 'x'.repeat(64) }))
+  assert.ok(!isValidCallbackButton({ text: 'a', callback_data: 'x'.repeat(65) }))
+  assert.ok(!isValidCallbackButton({ text: 'a', callback_data: 'é'.repeat(33) }))
+  assert.ok(!isValidCallbackButton({ text: 'a', callback_data: '' }))
+  assert.ok(!isValidCallbackButton({ text: ' ', callback_data: 'x' }))
+})
+
+test('fitsRichLimits counts button blocks and refuses an over-wide one', () => {
+  const b = (n: number): RichBlock => ({ type: 'buttons', buttons: Array.from({ length: n }, () => ({ text: 'x', callback_data: 'y' })) })
+  assert.ok(fitsRichLimits([b(8)]))
+  assert.ok(!fitsRichLimits([b(9)]))
+  assert.ok(!fitsRichLimits([{ type: 'blockquote', blocks: [b(9)] }]), 'nested too')
+  assert.ok(!fitsRichLimits([b(1), ...Array.from({ length: 500 }, () => b(1))]))
+})
+
+test('rich group list: one link button per task in the content, callbacks identical to the old grid, bottom keeps paging and Back only', () => {
+  const items: BotItem[] = Array.from({ length: 12 }, (_, i) => ({ number: i + 1, title: `T${i}`, status: 'planned' }))
+  const g = groupView('planned', items, 1, { redact }, labels)
+  const oldGrid = g.keyboard.inline_keyboard[0].map((b) => b.callback_data)
+  assert.deepEqual(callbacksOf(g.rich.blocks), oldGrid)
+  assert.ok(g.rich.blocks.every((b) => b.type !== 'buttons' || (b.buttons.length === 1 && b.buttons[0].style === 'link')))
+  const bottom = g.rich.keyboard!.inline_keyboard.flat().map((b) => b.callback_data)
+  assert.deepEqual(bottom, g.keyboard.inline_keyboard.slice(1).flat().map((b) => b.callback_data)) // ‹ page › and Back
+  assert.ok(bottom.every((c) => !c.startsWith('t:i:')), 'no task action duplicated at the bottom')
+  assert.ok(callbacksOf(g.rich.blocks).every((c) => Buffer.byteLength(c) <= 64))
+})
+
+test('rich group list: fallback (plain text + keyboard) still offers every task button; texts are clipped and redacted first', () => {
+  const cutRedact = (t: string) => t.replace(/TOKEN\w*/g, '***')
+  const items: BotItem[] = [{ number: 3, title: `${'a'.repeat(75)} TOKENABCDEFGH tail`, status: 'planned' }]
+  const g = groupView('planned', items, 0, { redact: cutRedact }, labels)
+  assert.deepEqual(g.keyboard.inline_keyboard[0], [{ text: '1', callback_data: 't:i:3:planned:0' }])
+  const text = (g.rich.blocks.find((b) => b.type === 'buttons') as Extract<RichBlock, { type: 'buttons' }>).buttons[0].text
+  assert.ok(!text.includes('TOKEN') && [...text].length <= 80 + 4)
+  assert.ok(!/\be\d|event|\bid\b/i.test(text))
+})
+
+test('rich detail: options are buttons right under the question, same callbacks, not repeated at the bottom or as a list', () => {
+  const v = detailView(answerable(), null, where, { redact }, labels)
+  const plain = v.keyboard.inline_keyboard.flat().filter((b) => b.callback_data.startsWith('t:a:'))
+  assert.deepEqual(callbacksOf(v.rich.blocks), plain.map((b) => b.callback_data))
+  assert.equal(plain.length, 2)
+  const types = v.rich.blocks.map((b) => b.type)
+  const q = types.indexOf('blockquote')
+  assert.ok(q >= 0 && types[q + 1] === 'buttons' && types[q + 2] === 'buttons', 'buttons directly after the question')
+  assert.ok(!types.includes('list') || !JSON.stringify(v.rich.blocks).includes('"text":"Yes'), 'options not also a bullet list')
+  assert.deepEqual(
+    v.rich.blocks.filter((b) => b.type === 'buttons').map((b) => b.type === 'buttons' && b.buttons[0].text),
+    ['Yes ⭐', 'No']
+  )
+  const bottom = v.rich.keyboard!.inline_keyboard.flat().map((b) => b.callback_data)
+  assert.ok(bottom.every((c) => !c.startsWith('t:a:')), 'no answer duplicated in reply_markup')
+  assert.ok(bottom.some((c) => c.startsWith('t:i:')) && bottom.includes('t:s:needs_you:0'), 'Refresh and Back stay')
+  // fallback keeps every answer at the bottom
+  assert.equal(plain.length, 2)
+})
+
+test('rich detail: several decisions are numbered, each under its own question; a question that cannot be answered has no buttons', () => {
+  const two = answerable({
+    question: { eventId: 'e2', text: 'Q', decisions: [{ question: 'A?', replies: [{ label: 'x' }] }, { question: 'B?', replies: [{ label: 'y' }, { label: 'z' }] }] }
+  })
+  const v = detailView(two, null, where, { redact }, labels)
+  assert.deepEqual(callbacksOf(v.rich.blocks), ['t:a:27:needs_you:0:e2:0:0', 't:a:27:needs_you:0:e2:1:0', 't:a:27:needs_you:0:e2:1:1'])
+  assert.deepEqual(
+    v.rich.blocks.filter((b) => b.type === 'buttons').map((b) => b.type === 'buttons' && b.buttons[0].text),
+    ['1. x', '2. y', '2. z']
+  )
+  const none = detailView(answerable({ status: 'in_progress' }), null, where, { redact }, labels)
+  assert.deepEqual(callbacksOf(none.rich.blocks), [])
+  assert.ok(JSON.stringify(none.rich.blocks).includes('Yes'), 'options still listed as text')
 })
