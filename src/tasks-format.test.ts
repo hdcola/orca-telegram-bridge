@@ -357,3 +357,40 @@ test('a secret that a clip would cut in two is still masked; no events and the g
   assert.deepEqual(none.keyboard.inline_keyboard, [[{ text: '🔄 Refresh', callback_data: 't:i:27:planned:0' }, { text: 'Back', callback_data: 't:s:planned:0' }]])
   assert.deepEqual(goneView({ group: 'closed', page: 3 }, labels), { text: 'Gone', keyboard: { inline_keyboard: [[{ text: 'Back', callback_data: 't:s:closed:3' }]] } })
 })
+
+test('group view stays within Telegram\'s 4096 chars with ten 300+ char titles and long questions', () => {
+  for (const status of ['needs_you', 'planned']) {
+    const items: BotItem[] = Array.from({ length: 10 }, (_, i) => ({
+      number: 100000 + i,
+      title: `${'T'.repeat(400)}`,
+      status,
+      question: 'Q'.repeat(400)
+    }))
+    const group = status === 'needs_you' ? 'needs_you' : 'planned'
+    const v = groupView(group, items, 0, { redact }, labels)
+    assert.ok(v.text.length <= 4096, `${group}: ${v.text.length}`)
+    assert.equal(v.text.split('\n').filter((l) => /^\d+\. #/.test(l)).length, 10)
+  }
+  // A few short items keep the full 300-char titles.
+  const few = groupView('planned', [{ number: 1, title: 'T'.repeat(400), status: 'planned' }], 0, { redact }, labels)
+  assert.ok(few.text.includes('T'.repeat(299) + '…'))
+})
+
+test('a secret longer than the clip is masked whole, not left as a prefix (redact first, then clip)', () => {
+  const longRedact = (t: string) => t.replace(/sk-[a-z0-9]{200,}/g, '***')
+  const secret = `sk-${'a1'.repeat(300)}`
+  const { detail } = detailOf([ev(1, 'commented', { text: `use ${secret} now` })], { doneMeans: `dm ${secret}`, description: `d ${secret}` })
+  const v = detailView(detail, null, { group: 'planned', page: 0 }, { redact: longRedact }, labels)
+  assert.ok(!v.text.includes('sk-'), v.text)
+  assert.ok(v.text.includes('use *** now'))
+})
+
+test('a string question is accepted; a linked event without links is dropped (no trailing space)', () => {
+  const { detail } = detailOf([ev(1, 'linked', { links: [] }), ev(2, 'linked', { links: ['url:https://x'] })], { question: 'Plain string question?' })
+  assert.deepEqual(detail.question, { text: 'Plain string question?', decisions: [] })
+  assert.deepEqual(detail.events.map((e) => e.id), ['e2'])
+  const v = detailView(detail, null, { group: 'planned', page: 0 }, { redact }, labels)
+  assert.ok(v.text.includes('❓ Plain string question?'))
+  assert.ok(v.text.split('\n').every((l) => l === l.trimEnd()), 'no trailing spaces')
+  assert.ok(v.text.endsWith('🔗 linked url'))
+})

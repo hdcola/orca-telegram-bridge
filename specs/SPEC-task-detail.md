@@ -21,7 +21,7 @@ Commands the bridge runs, all read-only, bot name from the chat binding:
 - `orca bot item show 99999 --json` → `ok:false, error.code "not_found", message "No item 99999 on this computer. …"`. The bridge maps a message matching `/No item \d+|not.?found/i` to "task not available".
 - `show` is **not scoped to a bot** ("Numbers are per computer"; the machine has 5 bots). The bridge therefore compares `item.owner.botId` with the binding's bot id and treats a mismatch as not available. The id is read for this check only and never shown.
 
-**Finding on level 2 (bug in the previous round):** in `orca bot item list --json` and in `show`, `item.question` is an **object** `{eventId, text, gist, decisions:[{question, replies:[{label, recommended}]}]}` (null when none), not a string. The old parser read only strings, so the question snippet never appeared on real data. Revision 2 reads `gist` (else `text`) from the object and still accepts a plain string.
+**Finding on level 2 (bug in the previous round):** in `orca bot item list --json` and in `show`, `item.question` is an **object** `{eventId, text, gist, decisions:[{question, replies:[{label, recommended}]}]}` (null when none), not a string. The old parser read only strings, so the question snippet never appeared on real data. Revision 2 reads `gist` (else `text`) from the object and still accepts a plain string (in the list and in the detail). A `linked` event with no links is dropped. `/help` mentions the detail in all four languages.
 
 ### Item fields shown (whitelist; a fresh object is built from named fields, never "strip the bad ones")
 | Field | Shown |
@@ -63,7 +63,7 @@ Activity 5–14 of 36
 08-12 21:40 💬 bot: …
 …
 ```
-Limits (Telegram: 4096 UTF-16 units; budget **3800**): summary fields clipped (doneMeans/wait/closeNote 300, description 400, question 500, ≤3 decisions, ≤8 options of ≤60, prompt ≤140). Event text ≤400 chars, newlines collapsed. Window = up to 10 events; the oldest are dropped from the window while the total exceeds the budget (at least one event is always kept, clipped further if needed); a summary over 2800 chars is rebuilt compact (description dropped, fields ≤150). Last resort hard clip at 4000. Redaction (`this.redact`) is applied to every dynamic string before clipping and the finished text is redacted again so a secret cut by a clip stays masked.
+Limits (Telegram: 4096 UTF-16 units; budget **3800**): summary fields clipped (doneMeans/wait/closeNote 300, description 400, question 500, ≤3 decisions, ≤8 options of ≤60, prompt ≤140). Event text ≤400 chars, newlines collapsed. Window = up to 10 events; the oldest are dropped from the window while the total exceeds the budget (at least one event is always kept, clipped further if needed); a summary over 2800 chars is rebuilt compact (description dropped, fields ≤150). Last resort hard clip at 4000. Redaction (`this.redact`) is applied to the whole text of every dynamic string **before** clipping (never to a pre-clipped prefix, which could leave part of a secret), and the finished text is redacted again. Level 2 shares a budget (≈3800 chars) across its 10 lines: titles shrink from 300 chars (down to a floor of 40) so ten long titles plus ten 120-char questions still fit, with a final hard clip at 4000.
 
 ## Stateless callbacks (≤64 bytes)
 - `t:s:<group>:<page>` / `t:l` — level 2 / 1 (as before; Back from detail = `t:s`).

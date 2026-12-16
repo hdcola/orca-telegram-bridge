@@ -248,7 +248,7 @@ const en: Messages = {
           '/rename <new title> - Rename the bound chat',
           '/sync [on|off] - Turn Orca -> Telegram sync on or off',
           '/automations - List and run automations',
-          "/tasks - Browse the Orca bot's tasks by status",
+          "/tasks - Browse the Orca bot's tasks by status; tap a number for its detail",
           '/run <id> - Run an automation now',
           '/status - Show connection and chat status'
         ],
@@ -408,7 +408,7 @@ const ptBR: Messages = {
           '/rename <novo título> - Renomear a conversa vinculada',
           '/sync [on|off] - Ativar ou desativar a sincronização Orca -> Telegram',
           '/automations - Listar e executar automações',
-          '/tasks - Ver as tarefas do bot Orca por status',
+          '/tasks - Ver as tarefas do bot Orca por status; toque no número para ver o detalhe',
           '/run <id> - Executar uma automação agora',
           '/status - Ver o status da conexão e da conversa'
         ],
@@ -567,7 +567,7 @@ const es: Messages = {
           '/rename <nuevo título> - Renombrar la conversación vinculada',
           '/sync [on|off] - Activar o desactivar la sincronización Orca -> Telegram',
           '/automations - Listar y ejecutar automatizaciones',
-          '/tasks - Ver las tareas del bot de Orca por estado',
+          '/tasks - Ver las tareas del bot de Orca por estado; toca el número para ver el detalle',
           '/run <id> - Ejecutar una automatización ahora',
           '/status - Ver el estado de la conexión y de la conversación'
         ],
@@ -725,7 +725,7 @@ const zhCN: Messages = {
           '/rename <新标题> - 重命名当前绑定的会话',
           '/sync [on|off] - 开关 Orca 端消息双向同步',
           '/automations - 查看并触发自动化任务',
-          '/tasks - 按状态查看 Orca 机器人的任务',
+          '/tasks - 按状态查看 Orca 机器人的任务；点编号查看详情',
           '/run <id> - 立即执行指定自动化任务',
           '/status - 查看连接与会话状态'
         ],

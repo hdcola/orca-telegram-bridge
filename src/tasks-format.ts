@@ -202,9 +202,12 @@ export function groupView(
   const pages = Math.ceil(items.length / TASKS_PAGE_SIZE)
   const current = Math.min(Math.max(0, page), pages - 1)
   const shown = items.slice(current * TASKS_PAGE_SIZE, (current + 1) * TASKS_PAGE_SIZE)
+  // 10 titles of 300 chars plus 10 questions would pass Telegram's 4096: share a budget per line.
+  const withQuestion = group === 'needs_you'
+  const titleMax = Math.max(40, Math.min(TASK_LINE_CHARS, Math.floor(DETAIL_BUDGET / shown.length) - 20 - (withQuestion ? TASK_QUESTION_CHARS + 6 : 0)))
   const lines = shown.map((item, n) => {
-    const line = `${n + 1}. #${item.number} ${clip(opts.redact(item.title), TASK_LINE_CHARS)}`
-    return group === 'needs_you' && item.question ? `${line}\n   ❓ ${clip(opts.redact(item.question), TASK_QUESTION_CHARS)}` : line
+    const line = `${n + 1}. #${item.number} ${clip(opts.redact(item.title), titleMax)}`
+    return withQuestion && item.question ? `${line}\n   ❓ ${clip(opts.redact(item.question), TASK_QUESTION_CHARS)}` : line
   })
   const grid: Keyboard['inline_keyboard'] = []
   shown.forEach((item, n) => {
@@ -218,8 +221,9 @@ export function groupView(
     if (current < pages - 1) nav.push({ text: '›', callback_data: tasksGroupData(group, current + 1) })
   }
   const header = `${GROUP_ICON[group]} ${labels.groups[group]} (${items.length})${pages > 1 ? ` · ${labels.page(current + 1, pages)}` : ''}`
+  const text = `${header}\n\n${lines.join('\n')}`
   return {
-    text: `${header}\n\n${lines.join('\n')}`,
+    text: text.length > DETAIL_HARD_LIMIT ? `${text.slice(0, DETAIL_HARD_LIMIT - 1)}…` : text,
     keyboard: { inline_keyboard: [...grid, ...(nav.length ? [nav] : []), back] }
   }
 }
@@ -271,6 +275,7 @@ function parseEvent(raw: unknown): TaskEvent | null {
       return { id, at: e.at, actor, what: { kind: 'made' } }
     case 'linked': {
       const linkKinds = (Array.isArray(data.links) ? data.links : []).map((l) => (typeof l === 'string' ? l.split(':')[0] : '')).filter(Boolean)
+      if (linkKinds.length === 0) return null
       return { id, at: e.at, actor, what: { kind: 'linked', linkKinds } }
     }
     case 'status': {
@@ -304,13 +309,14 @@ export function parseTaskDetail(result: unknown): { detail: TaskDetail; ownerBot
   const item = obj(r.item)
   if (typeof item.number !== 'number' || typeof item.title !== 'string') return null
   const q = obj(item.question)
+  const questionString = typeof item.question === 'string' ? item.question.trim() : ''
   const decisions: TaskDecision[] = (Array.isArray(q.decisions) ? q.decisions : []).map((d) => ({
     question: str(obj(d).question),
     replies: (Array.isArray(obj(d).replies) ? (obj(d).replies as unknown[]) : [])
       .map((x) => ({ label: str(obj(x).label), recommended: obj(x).recommended === true }))
       .filter((x) => x.label)
   }))
-  const qText = str(q.gist) || str(q.text)
+  const qText = str(q.gist) || str(q.text) || questionString
   const detail: TaskDetail = {
     number: item.number,
     title: item.title,
@@ -359,7 +365,7 @@ function eventLine(e: TaskEvent, safe: (text: string, max: number) => string, l:
     case 'linked':
       return `${time} 🔗 ${w.linkKinds
         .map((k) => (k === 'dispatch' ? l.linkedWorker : k === 'pr' ? l.linkedPr : l.linkedOther(safe(k, 20))))
-        .join(', ') || l.linkedOther('')}`
+        .join(', ')}`
     case 'status':
       return `${time} 🔄 ${st(w.from)} → ${st(w.to)}${w.note ? ` — ${safe(w.note, 200)}` : ''}`
     case 'commented':
@@ -403,7 +409,8 @@ export function detailView(
   labels: TasksLabels
 ): { text: string; keyboard: Keyboard } {
   const l = labels.detail
-  const safe = (text: string, max: number) => clip(opts.redact(clip(text, max + 40)), max)
+  // Redact the whole text first, then clip: a clip before redacting could leave a secret's prefix unmasked.
+  const safe = (text: string, max: number) => clip(opts.redact(text), max)
   let summary = summaryText(d, safe, l, false)
   if (summary.length > 2800) summary = summaryText(d, safe, l, true)
   const lines = d.events.map((e) => eventLine(e, safe, l))
