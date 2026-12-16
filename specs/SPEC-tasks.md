@@ -1,7 +1,7 @@
 # SPEC: /tasks — browse the Orca bot's tasks (items) from Telegram
 
 **Date:** 2026-12-15
-**Status:** implemented on branch feat/tasks-command. Owner decisions: inline keyboard only, no cache and no server-side state, no arguments; new role permission `tasks`; Member sees number + title only; Full access also sees the `question` of Needs you items.
+**Status:** implemented on branch feat/tasks-command. Owner decisions: inline keyboard only, no cache and no server-side state, no arguments; new role permission `tasks`; Member sees number + title only; Full access also sees the `question` of Needs you items. **Superseded by SPEC-task-detail.md rev 2: one tier, everyone with `tasks` sees the same, and the list is numbered with a button grid.**
 
 ## What it does
 `/tasks` (aliases `/items`, `/todo`; only `/tasks` is in the `/` menu) shows the tasks Orca tracks for the bridge's Orca bot (`orca bot item …`), grouped by status, as an inline keyboard that edits one message.
