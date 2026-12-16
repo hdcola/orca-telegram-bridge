@@ -642,3 +642,12 @@ test('the 10-entry window counts merged entries and pages over them by synthetic
   const anchored = detailView(detail, 'ws0', { group: 'needs_you', page: 0 }, { redact }, labels)
   assert.match(anchored.text, /worker started: Review \*\*\* the code/)
 })
+
+test('workers: only dispatch links with a title count, and a non-finite startedAt neither shows nor hides the linked event', () => {
+  const pr = detailOf([], { links: [wl({ kind: 'pr', startedAt: at(3), settledAt: at(4) })] }).detail
+  assert.deepEqual(pr.events, [])
+  const bad = detailOf([ev(1, 'linked', { links: ['dispatch:ctx_aaa'] })], { links: [wl({ startedAt: 'x', settledAt: null })] }).detail
+  assert.deepEqual(bad.events.map((e) => e.what.kind), ['linked'])
+  const inf = detailOf([ev(1, 'linked', { links: ['dispatch:ctx_aaa'] })], { links: [wl({ startedAt: Infinity, settledAt: NaN })] }).detail
+  assert.deepEqual(inf.events.map((e) => e.what.kind), ['linked'])
+})

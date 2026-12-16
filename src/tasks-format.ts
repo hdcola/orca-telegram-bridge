@@ -389,11 +389,14 @@ function parseEvent(raw: unknown): TaskEvent | null {
  * Entry ids (`ws<i>`, `wd<i>`) are synthetic and stay valid as paging anchors.
  */
 function mergeWorkers(rawLinks: unknown[], rawEvents: unknown[]): TaskEvent[] {
+  const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+  // One rule for both: a dispatch link with a title and a finite startedAt gets a "worker started" entry and replaces its `linked` event.
+  const starts = (l: Record<string, unknown>) => str(l.kind) === 'dispatch' && !!str(l.title) && ok(l.startedAt)
   const refs = new Set<string>()
-  for (const l of rawLinks) {
-    // Only a link that gets its own "worker started" entry replaces its `linked` event.
-    if (str(obj(l).kind) !== 'dispatch' || !str(obj(l).title) || typeof obj(l).startedAt !== 'number') continue
-    for (const r of [str(obj(l).ref), str(obj(l).latest)]) if (r) refs.add(`dispatch:${r}`)
+  for (const raw of rawLinks) {
+    const l = obj(raw)
+    if (!starts(l)) continue
+    for (const r of [str(l.ref), str(l.latest)]) if (r) refs.add(`dispatch:${r}`)
   }
   const events = rawEvents
     .map((raw) => {
@@ -404,13 +407,11 @@ function mergeWorkers(rawLinks: unknown[], rawEvents: unknown[]): TaskEvent[] {
     })
     .map(parseEvent)
     .filter((e): e is TaskEvent => e !== null)
-  const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
   const workers: TaskEvent[] = []
   rawLinks.forEach((raw, i) => {
     const l = obj(raw)
-    const title = str(l.title)
-    if (!title) return
-    if (ok(l.startedAt)) workers.push({ id: `ws${i}`, at: l.startedAt, actor: 'other', what: { kind: 'workerStarted', title } })
+    if (str(l.kind) !== 'dispatch' || !str(l.title)) return
+    if (ok(l.startedAt)) workers.push({ id: `ws${i}`, at: l.startedAt, actor: 'other', what: { kind: 'workerStarted', title: str(l.title) } })
     if (ok(l.settledAt)) workers.push({ id: `wd${i}`, at: l.settledAt, actor: 'other', what: { kind: 'workerDone', state: str(l.state), subject: str(obj(l.report).subject) } })
   })
   return [...events, ...workers].map((e, i) => ({ e, i })).sort((a, b) => a.e.at - b.e.at || a.i - b.i).map((x) => x.e)
