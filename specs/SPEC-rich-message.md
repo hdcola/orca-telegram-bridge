@@ -1,7 +1,7 @@
 # SPEC: Telegram rich messages (`sendRichMessage`) in the bridge
 
 **Date:** 2026-12-15
-**Status:** draft, implemented in part on branch feat/rich-message (based on hd-test: /tasks + task detail). The owner will test live; nothing here was ever sent to a real Telegram chat.
+**Status:** implemented for /tasks and the helper on branch feat/rich-message (based on hd-test: /tasks + task detail); bot answers are a follow-up (see "Bot answers"). The owner will test live; nothing here was ever sent to a real Telegram chat.
 **Source of truth:** https://core.telegram.org/bots/api (Bot API 10.3+, "Rich Message Formatting Options", `InputRichMessage`, `sendRichMessage`, `editMessageText`), re-read on 2026-12-15. Quoted facts below are from there; anything not in the docs is listed under "Unverified".
 
 ## Facts from the docs that this design relies on
