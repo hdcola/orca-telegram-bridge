@@ -34,4 +34,4 @@
 5. A rejected message because of a `buttons` block is classified `invalid` and sent plain (existing logic), which silently drops the in-content layout; there is no per-feature switch.
 
 ## Tests
-`src/rich-message.test.ts`: row splitting (≤ 8, order, align), callback byte limit, plain-text clip, `fitsRichLimits` counting. `src/tasks-format.test.ts`: group list (buttons in content, callbacks identical to the old grid, nav-only bottom keyboard, fallback keyboard unchanged, redact-before-clip), detail (options under the question, callbacks identical, no duplicates in the bottom keyboard, non-answerable question has none).
+All in `src/tasks-format.test.ts` (and the adapted `/tasks` test in `src/worker.test.ts`): row splitting (≤ 8, order, align), callback byte limit, `fitsRichLimits` counting (also nested buttons), group list (buttons in content, callbacks identical to the old grid, nav-only bottom keyboard, fallback keyboard unchanged, redact-before-clip), detail (options under the question, callbacks identical, no duplicates in the bottom keyboard, non-answerable question has none).

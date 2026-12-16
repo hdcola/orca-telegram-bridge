@@ -562,8 +562,9 @@ function summaryBlocks(
   }
   if (d.question) {
     // Answerable options become buttons directly under their question; the rest keeps the bullet list.
-    // A button that cannot be one (callback over 64 bytes) is not offered here and is not lost: see `rest`.
-    const asButtons = (di: number) => (inline[di] ?? []).map((b): RichButton => ({ ...b, text: b.text }))
+    // `inline` is empty when any answer button is invalid (callback over 64 bytes); then the options stay a bullet
+    // list here and the answer buttons stay in the bottom keyboard (see detailView), so no action is lost.
+    const asButtons = (di: number): RichButton[] => (inline[di] ?? []).map((b) => ({ ...b }))
     const inner: RichBlock[] = []
     const flush = () => {
       if (inner.length) out.push(quote(inner.splice(0)))

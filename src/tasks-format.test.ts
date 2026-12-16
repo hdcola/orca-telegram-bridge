@@ -688,6 +688,7 @@ test('fitsRichLimits counts button blocks and refuses an over-wide one', () => {
   const b = (n: number): RichBlock => ({ type: 'buttons', buttons: Array.from({ length: n }, () => ({ text: 'x', callback_data: 'y' })) })
   assert.ok(fitsRichLimits([b(8)]))
   assert.ok(!fitsRichLimits([b(9)]))
+  assert.ok(!fitsRichLimits([{ type: 'blockquote', blocks: [b(9)] }]), 'nested too')
   assert.ok(!fitsRichLimits([b(1), ...Array.from({ length: 500 }, () => b(1))]))
 })
 

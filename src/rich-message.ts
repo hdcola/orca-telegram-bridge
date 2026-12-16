@@ -72,7 +72,7 @@ function textDepth(t: RichText | undefined): number {
   return 1 + textDepth(t.text)
 }
 
-type Measure = { chars: number; blocks: number; depth: number; columns: number }
+type Measure = { chars: number; blocks: number; depth: number; columns: number; badButtons: boolean }
 
 function measure(blocks: RichBlock[], depth: number, m: Measure): void {
   m.depth = Math.max(m.depth, depth)
@@ -106,6 +106,7 @@ function measure(blocks: RichBlock[], depth: number, m: Measure): void {
         }
         break
       case 'buttons':
+        if (b.buttons.length < 1 || b.buttons.length > RICH_MAX_BUTTONS_PER_ROW) m.badButtons = true
         m.chars += b.buttons.reduce((n, x) => n + textLength(x.text), 0)
         break
       case 'divider':
@@ -116,14 +117,14 @@ function measure(blocks: RichBlock[], depth: number, m: Measure): void {
 
 /** True when the blocks are within the documented limits; a view that is not goes out as plain text. */
 export function fitsRichLimits(blocks: RichBlock[]): boolean {
-  const m: Measure = { chars: 0, blocks: 0, depth: 1, columns: 0 }
+  const m: Measure = { chars: 0, blocks: 0, depth: 1, columns: 0, badButtons: false }
   measure(blocks, 1, m)
-  return blocks.length > 0 && blocks.every((b) => b.type !== 'buttons' || (b.buttons.length >= 1 && b.buttons.length <= RICH_MAX_BUTTONS_PER_ROW)) && m.chars <= RICH_MAX_CHARS && m.blocks <= RICH_MAX_BLOCKS && m.depth <= RICH_MAX_DEPTH && m.columns <= RICH_MAX_TABLE_COLUMNS
+  return blocks.length > 0 && !m.badButtons && m.chars <= RICH_MAX_CHARS && m.blocks <= RICH_MAX_BLOCKS && m.depth <= RICH_MAX_DEPTH && m.columns <= RICH_MAX_TABLE_COLUMNS
 }
 
 /** The characters of the text of a block list (what the 32768 limit counts); for the window budget. */
 export function richChars(blocks: RichBlock[]): number {
-  const m: Measure = { chars: 0, blocks: 0, depth: 1, columns: 0 }
+  const m: Measure = { chars: 0, blocks: 0, depth: 1, columns: 0, badButtons: false }
   measure(blocks, 1, m)
   return m.chars
 }
