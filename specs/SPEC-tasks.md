@@ -1,7 +1,7 @@
 # SPEC: /tasks — browse the Orca bot's tasks (items) from Telegram
 
 **Date:** 2026-12-15
-**Status:** proposed. Owner decisions: inline keyboard only, no cache and no server-side state, no arguments; new role permission `tasks`; Member sees number + title only; Full access also sees the `question` of Needs you items.
+**Status:** implemented on branch feat/tasks-command. Owner decisions: inline keyboard only, no cache and no server-side state, no arguments; new role permission `tasks`; Member sees number + title only; Full access also sees the `question` of Needs you items.
 
 ## What it does
 `/tasks` (aliases `/items`, `/todo`; only `/tasks` is in the `/` menu) shows the tasks Orca tracks for the bridge's Orca bot (`orca bot item …`), grouped by status, as an inline keyboard that edits one message.
@@ -48,12 +48,12 @@
 `src/roles.ts` (permission, defaults, mappings), `src/orca-bridge.ts` (`listBotItems`, whitelist parser), new pure `src/tasks-format.ts` (groups, callbacks, text, keyboard) with tests, `src/telegram-api.ts` (`editMessageText` gets optional `replyMarkup`), `src/worker.ts` (command, callback, migration), `src/i18n.ts` and `src/panel-i18n.ts` (4 languages), 4 READMEs.
 
 ## Acceptance Criteria
-1. [ ] `/tasks`, `/items`, `/todo` send the overview with one button per non-empty category and its count; the menu lists only `/tasks`, only for roles that have the permission.
-2. [ ] A category button edits the same message into that category's titles, 10 per page, with working `‹` `›` and Back; out-of-range pages are clamped; more than 100 items are chained through `nextCursor`.
-3. [ ] Full access and the default Member have `tasks`; Stranger never; a Member saved before this release gets it once, and unchecking it afterwards sticks.
-4. [ ] A role without `tasks` is refused for the commands and the buttons, and the CLI is not called.
-5. [ ] Member sees number + title only; Full access also sees the truncated `question` on Needs you items; description, doneMeans, closeNote, links, chat, owner, uid and `wait` never appear.
-6. [ ] Unknown statuses appear under Other, never dropped.
-7. [ ] CLI failure: plain line for Member, redacted detail for `errorDetails`; a warn is logged.
-8. [ ] i18n and the Roles editor in en, pt-BR, es, zh-CN; the four READMEs list the command and the permission.
-9. [ ] Typecheck and the full test suite pass.
+1. [x] `/tasks`, `/items`, `/todo` send the overview with one button per non-empty category and its count; the menu lists only `/tasks`, only for roles that have the permission.
+2. [x] A category button edits the same message into that category's titles, 10 per page, with working `‹` `›` and Back; out-of-range pages are clamped; more than 100 items are chained through `nextCursor`.
+3. [x] Full access and the default Member have `tasks`; Stranger never; a Member saved before this release gets it once, and unchecking it afterwards sticks.
+4. [x] A role without `tasks` is refused for the commands and the buttons, and the CLI is not called.
+5. [x] Member sees number + title only; Full access also sees the truncated `question` on Needs you items; description, doneMeans, closeNote, links, chat, owner, uid and `wait` never appear.
+6. [x] Unknown statuses appear under Other, never dropped.
+7. [x] CLI failure: plain line for Member, redacted detail for `errorDetails`; a warn is logged.
+8. [x] i18n and the Roles editor in en, pt-BR, es, zh-CN; the four READMEs list the command and the permission.
+9. [x] Typecheck and the full test suite pass.
