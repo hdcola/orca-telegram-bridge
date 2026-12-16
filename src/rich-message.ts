@@ -12,7 +12,11 @@ export type RichBlock =
   | { type: 'divider' }
   | { type: 'list'; items: RichListItem[] }
   | { type: 'blockquote'; blocks: RichBlock[] }
+  | { type: 'buttons'; buttons: RichButton[]; align?: 'left' | 'center' | 'right' }
   | { type: 'table'; cells: RichTableCell[][]; is_bordered?: true; is_striped?: true; is_compact?: true }
+
+// RichMessageButton, callback buttons only: `text` is plain text (no formatting), `style` "link" is allowed only for callback buttons.
+export type RichButton = { text: string; callback_data: string; style?: 'primary' | 'success' | 'danger' | 'link' }
 
 export type InputRichMessage = {
   blocks: RichBlock[]
@@ -24,6 +28,8 @@ export const RICH_MAX_CHARS = 32768
 export const RICH_MAX_BLOCKS = 500
 export const RICH_MAX_DEPTH = 16
 export const RICH_MAX_TABLE_COLUMNS = 20
+export const RICH_MAX_BUTTONS_PER_ROW = 8
+export const CALLBACK_DATA_MAX_BYTES = 64
 
 export const paragraph = (text: RichText): RichBlock => ({ type: 'paragraph', text })
 export const heading = (text: RichText, size: 1 | 2 | 3 | 4 | 5 | 6 = 3): RichBlock => ({ type: 'heading', text, size })
@@ -31,6 +37,21 @@ export const quote = (blocks: RichBlock[]): RichBlock => ({ type: 'blockquote', 
 export const bulletList = (items: RichText[]): RichBlock => ({ type: 'list', items: items.map((t) => ({ blocks: [paragraph(t)] })) })
 export const cell = (text: RichText, header = false): RichTableCell => ({ text, ...(header ? { is_header: true as const } : {}) })
 export const table = (cells: RichTableCell[][]): RichBlock => ({ type: 'table', cells, is_bordered: true, is_compact: true })
+
+/** A callback button is valid with 1-64 bytes of callback data and a non-empty text. */
+export function isValidCallbackButton(b: RichButton): boolean {
+  const bytes = Buffer.byteLength(b.callback_data, 'utf8')
+  return bytes >= 1 && bytes <= CALLBACK_DATA_MAX_BYTES && b.text.trim().length > 0
+}
+
+/** Buttons as `buttons` blocks, at most 8 per block (one block is one row), in order. */
+export function buttonRows(buttons: RichButton[], align: 'left' | 'center' | 'right' = 'left'): RichBlock[] {
+  const out: RichBlock[] = []
+  for (let i = 0; i < buttons.length; i += RICH_MAX_BUTTONS_PER_ROW) {
+    out.push({ type: 'buttons', buttons: buttons.slice(i, i + RICH_MAX_BUTTONS_PER_ROW), align })
+  }
+  return out
+}
 
 /** One paragraph per non-empty line of a label that may hold line breaks. */
 export function paragraphs(text: string): RichBlock[] {
@@ -84,6 +105,9 @@ function measure(blocks: RichBlock[], depth: number, m: Measure): void {
           }
         }
         break
+      case 'buttons':
+        m.chars += b.buttons.reduce((n, x) => n + textLength(x.text), 0)
+        break
       case 'divider':
         break
     }
@@ -94,7 +118,7 @@ function measure(blocks: RichBlock[], depth: number, m: Measure): void {
 export function fitsRichLimits(blocks: RichBlock[]): boolean {
   const m: Measure = { chars: 0, blocks: 0, depth: 1, columns: 0 }
   measure(blocks, 1, m)
-  return blocks.length > 0 && m.chars <= RICH_MAX_CHARS && m.blocks <= RICH_MAX_BLOCKS && m.depth <= RICH_MAX_DEPTH && m.columns <= RICH_MAX_TABLE_COLUMNS
+  return blocks.length > 0 && blocks.every((b) => b.type !== 'buttons' || (b.buttons.length >= 1 && b.buttons.length <= RICH_MAX_BUTTONS_PER_ROW)) && m.chars <= RICH_MAX_CHARS && m.blocks <= RICH_MAX_BLOCKS && m.depth <= RICH_MAX_DEPTH && m.columns <= RICH_MAX_TABLE_COLUMNS
 }
 
 /** The characters of the text of a block list (what the 32768 limit counts); for the window budget. */

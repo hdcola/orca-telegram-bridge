@@ -1,7 +1,7 @@
 // /tasks: the pure parts. Groups the statuses of `orca bot item list --json`, parses its answer
 // through a whitelist, and builds the texts and inline keyboards of the two levels. No state: every
 // button carries what it needs in its callback data (`t:l`, `t:s:<group>:<page>`).
-import { cell, heading, paragraph, paragraphs, bulletList, quote, richChars, table, type RichBlock, type RichTableCell } from './rich-message'
+import { buttonRows, isValidCallbackButton, cell, heading, paragraph, paragraphs, bulletList, quote, richChars, table, type RichBlock, type RichButton, type RichTableCell } from './rich-message'
 
 /** The one page of `orca bot item list --json` the bridge keeps: only what may ever be shown. */
 export type BotItem = { number: number; title: string; status: string; question?: string }
@@ -222,7 +222,6 @@ export function itemsOfGroup(group: TaskGroup, items: BotItem[]): BotItem[] {
 
 const TASK_LINE_CHARS = 300
 // Rich messages hold 32768 characters, so a field is clipped for readability, not to share 4096.
-const RICH_TITLE_CHARS = 300
 const RICH_QUESTION_CHARS = 400
 const BUTTONS_PER_ROW = 5
 
@@ -269,18 +268,27 @@ export function groupView(
   }
   const header = `${GROUP_ICON[group]} ${labels.groups[group]} (${items.length})${pages > 1 ? ` · ${labels.page(current + 1, pages)}` : ''}`
   const text = `${header}\n\n${lines.join('\n')}`
-  // Rich: a table (# | Task [| ❓]); no shared budget, each field has its own clip.
-  const head: RichTableCell[] = [cell('#', true), cell('Task', true), ...(withQuestion ? [cell('❓', true)] : [])]
-  const body = shown.map((item, n) => [
-    cell(String(n + 1)),
-    cell(`#${item.number} ${clip(opts.redact(item.title), RICH_TITLE_CHARS)}`),
-    ...(withQuestion ? [cell(item.question ? clip(opts.redact(item.question), RICH_QUESTION_CHARS) : '—')] : [])
-  ])
+  // Rich: each task is a link-style button right in the content (same callback as the numbered grid), the
+  // question gist under it; only the paging and Back stay in the bottom keyboard. A button that cannot be
+  // one (callback over 64 bytes) keeps its numbered button at the bottom.
+  const body: RichBlock[] = []
+  const leftover: Keyboard['inline_keyboard'][number] = []
+  shown.forEach((item, n) => {
+    const button: RichButton = {
+      text: `#${item.number} ${clip(opts.redact(item.title), TASK_TITLE_CHARS)}`,
+      callback_data: tasksDetailData(item.number, group, current, null),
+      style: 'link'
+    }
+    if (isValidCallbackButton(button)) body.push(...buttonRows([button]))
+    else leftover.push({ text: String(n + 1), callback_data: button.callback_data })
+    if (withQuestion && item.question) body.push(paragraph(`❓ ${clip(opts.redact(item.question), RICH_QUESTION_CHARS)}`))
+  })
   const keyboard = { inline_keyboard: [...grid, ...(nav.length ? [nav] : []), back] }
+  const richKeyboard = { inline_keyboard: [...(leftover.length ? [leftover] : []), ...(nav.length ? [nav] : []), back] }
   return {
     text: text.length > DETAIL_HARD_LIMIT ? `${text.slice(0, DETAIL_HARD_LIMIT - 1)}…` : text,
     keyboard,
-    rich: { blocks: [heading(header, 3), table([head, ...body])] }
+    rich: { blocks: [heading(header, 3), ...body], keyboard: richKeyboard }
   }
 }
 
@@ -538,7 +546,12 @@ function summaryText(d: TaskDetail, safe: (text: string, max: number) => string,
 }
 
 /** The summary as blocks. Every user-controlled string is a plain-string leaf. */
-function summaryBlocks(d: TaskDetail, safe: (text: string, max: number) => string, l: DetailLabels): RichBlock[] {
+function summaryBlocks(
+  d: TaskDetail,
+  safe: (text: string, max: number) => string,
+  l: DetailLabels,
+  inline: { text: string; callback_data: string }[][]
+): RichBlock[] {
   const out: RichBlock[] = [heading(`#${d.number} ${safe(d.title, 300)}`, 3), paragraph(statusLabel(d.status, l))]
   if (d.doneMeans) out.push(paragraph(`🎯 ${safe(d.doneMeans, 600)}`))
   if (d.wait) out.push(paragraph(`⏳ ${safe(d.wait, 600)}`))
@@ -548,15 +561,27 @@ function summaryBlocks(d: TaskDetail, safe: (text: string, max: number) => strin
     out.push(paragraph(`🔗 ${safe(link.title, 120)}${link.state ? ` — ${safe(link.state, 20)}` : ''}${link.agent ? ` (${safe(link.agent, 20)})` : ''}`))
   }
   if (d.question) {
+    // Answerable options become buttons directly under their question; the rest keeps the bullet list.
+    // A button that cannot be one (callback over 64 bytes) is not offered here and is not lost: see `rest`.
+    const asButtons = (di: number) => (inline[di] ?? []).map((b): RichButton => ({ ...b, text: b.text }))
     const inner: RichBlock[] = []
+    const flush = () => {
+      if (inner.length) out.push(quote(inner.splice(0)))
+    }
     if (d.question.text) inner.push(paragraph(`❓ ${safe(d.question.text, 1000)}`))
     if (d.question.decisions.length === 0 && normalizeStatus(d.status) === 'needs_you') inner.push(paragraph(l.freeTextHint))
-    for (const dec of d.question.decisions.slice(0, MAX_DECISIONS)) {
+    d.question.decisions.slice(0, MAX_DECISIONS).forEach((dec, di) => {
       if (dec.question) inner.push(paragraph(safe(dec.question, 300)))
-      const options = dec.replies.slice(0, MAX_OPTIONS).map((r) => `${safe(r.label, 100)}${r.recommended ? ' ⭐' : ''}`)
-      if (options.length) inner.push(bulletList(options))
-    }
-    if (inner.length) out.push(quote(inner))
+      const buttons = asButtons(di).filter(isValidCallbackButton)
+      if (buttons.length === (inline[di] ?? []).length && buttons.length > 0) {
+        flush()
+        buttons.forEach((b, oi) => out.push(...buttonRows([{ ...b, text: `${b.text}${dec.replies[oi]?.recommended ? ' ⭐' : ''}` }])))
+      } else {
+        const options = dec.replies.slice(0, MAX_OPTIONS).map((r) => `${safe(r.label, 100)}${r.recommended ? ' ⭐' : ''}`)
+        if (options.length) inner.push(bulletList(options))
+      }
+    })
+    flush()
   }
   return out
 }
@@ -578,6 +603,18 @@ function pickWindow(lengths: number[], anchor: string | null, d: TaskDetail, roo
   return { lo: n === 0 ? 0 : windowStart(lengths, a, room), a }
 }
 
+/** The answer options of a waiting question as callback buttons, one list per decision; empty when it cannot be answered. */
+function answerButtons(d: TaskDetail, where: { group: TaskGroup; page: number }, opts: { redact: (text: string) => string }): { text: string; callback_data: string }[][] {
+  const q = d.question
+  if (!q || !q.eventId || normalizeStatus(d.status) !== 'needs_you') return []
+  return q.decisions.slice(0, MAX_DECISIONS).map((dec, di) =>
+    dec.replies.slice(0, MAX_OPTIONS).map((r, oi) => ({
+      text: `${q.decisions.length > 1 ? `${di + 1}. ` : ''}${clip(opts.redact(r.label), 40)}`,
+      callback_data: tasksAnswerData('ask', d.number, where.group, where.page, q.eventId as string, di, oi)
+    }))
+  )
+}
+
 /** Buttons under the detail: answer options, `‹ older` / `newer ›`, Refresh and Back. */
 function detailKeyboard(
   d: TaskDetail,
@@ -586,7 +623,8 @@ function detailKeyboard(
   win: { lo: number; a: number },
   room: number,
   opts: { redact: (text: string) => string },
-  labels: TasksLabels
+  labels: TasksLabels,
+  includeAnswers = true
 ): Keyboard {
   const l = labels.detail
   const n = d.events.length
@@ -604,15 +642,7 @@ function detailKeyboard(
     if (nav.length) rows.push(nav)
   }
   const answerRows: Keyboard['inline_keyboard'] = []
-  const q = d.question
-  if (q && q.eventId && normalizeStatus(d.status) === 'needs_you') {
-    q.decisions.slice(0, MAX_DECISIONS).forEach((dec, di) =>
-      dec.replies.slice(0, MAX_OPTIONS).forEach((r, oi) => {
-        const label = `${q.decisions.length > 1 ? `${di + 1}. ` : ''}${clip(opts.redact(r.label), 40)}`
-        answerRows.push([{ text: label, callback_data: tasksAnswerData('ask', d.number, where.group, where.page, q.eventId, di, oi) }])
-      })
-    )
-  }
+  if (includeAnswers) for (const dec of answerButtons(d, where, opts)) for (const b of dec) answerRows.push([b])
   rows.unshift(...answerRows)
   const refreshAnchor = n > 0 && a < n - 1 ? d.events[a].id : null
   rows.push([
@@ -661,7 +691,10 @@ export function detailView(
   if (text.length > DETAIL_HARD_LIMIT) text = `${text.slice(0, DETAIL_HARD_LIMIT - 1)}…`
 
   // Rich
-  const summaryRich = summaryBlocks(d, safe, l)
+  const inline = answerButtons(d, where, opts)
+  // Content buttons replace the bottom answer rows only when every answer button is valid (else all stay at the bottom).
+  const inlineOk = inline.every((dec) => dec.every(isValidCallbackButton))
+  const summaryRich = summaryBlocks(d, safe, l, inlineOk ? inline : [])
   const parts = d.events.map((e) => eventParts(e, safe, l, RICH_EVENT_MAX))
   const richOpts = d.events.map((e) => eventOptions(e, safe))
   const richLengths = parts.map(([t, w], i) => t.length + w.length + 1 + richOpts[i].reduce((a, o) => a + o.length + 1, 0))
@@ -684,7 +717,7 @@ export function detailView(
     }
     if (rows.length) blocks.push(table(rows))
   }
-  const richKeyboard = detailKeyboard(d, where, richLengths, richWin, richRoom, opts, labels)
+  const richKeyboard = detailKeyboard(d, where, richLengths, richWin, richRoom, opts, labels, !inlineOk)
 
   return { text, keyboard, rich: { blocks, keyboard: richKeyboard } }
 }
