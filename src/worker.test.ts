@@ -7286,7 +7286,12 @@ test('rich /tasks: the overview goes out as blocks with the same keyboard, skip_
     const sent = deps.rich.sent[0]
     assert.equal(sent.replyToMessageId, 101) // the /tasks message
     assert.equal(sent.message.skip_entity_detection, true)
-    assert.deepEqual(sent.replyMarkup?.inline_keyboard.map((r) => r[0].callback_data), ['t:s:needs_you:0', 't:s:in_progress:0'])
+    // the category buttons are in the content; nothing is left for reply_markup
+    assert.equal(sent.replyMarkup, undefined)
+    assert.deepEqual(
+      sent.message.blocks.flatMap((b) => (b.type === 'buttons' ? b.buttons.map((x) => [x.text, x.callback_data]) : [])),
+      [['🔴 Needs you (1)', 't:s:needs_you:0'], ['🟡 In progress (1)', 't:s:in_progress:0']]
+    )
     assert.equal(sent.message.blocks[0].type, 'heading')
 
     await within(controller.handleIncomingUpdate(buttonUpdate(2, 43, 43, 't:s:needs_you:0')), 'group')
@@ -7297,9 +7302,9 @@ test('rich /tasks: the overview goes out as blocks with the same keyboard, skip_
     assert.deepEqual(edit.replyMarkup?.inline_keyboard.flat().map((b) => b.callback_data), ['t:l'])
     const btn = edit.message.blocks.find((b) => b.type === 'buttons')
     assert.ok(btn && btn.type === 'buttons')
-    assert.deepEqual(btn.buttons.map((b) => [b.callback_data, b.style]), [['t:i:1:needs_you:0', 'link']])
-    // the hostile title is a plain button text: no typed block, no url field anywhere
-    assert.ok(btn.buttons[0].text.includes('Decide *pricing* @everyone [x](tg://user?id=1) <tg-button'))
+    assert.deepEqual(btn.buttons.map((b) => [b.text, b.callback_data, b.style]), [['#1', 't:i:1:needs_you:0', 'link']])
+    // the hostile title is a plain paragraph: no typed block, no url field anywhere
+    assert.ok(richBlocksText(edit.message.blocks).includes('Decide *pricing* @everyone [x](tg://user?id=1) <tg-button'))
     assert.ok(!/"(url|href)"/.test(JSON.stringify(edit.message.blocks)))
   })
 })
