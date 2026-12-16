@@ -1,7 +1,7 @@
 # SPEC: buttons inside rich messages (`buttons` block)
 
 **Date:** 2026-12-16
-**Status:** implemented on branch feat/rich-buttons (based on hd-test). **Not live-verified:** the real Telegram API is never called by the tests, and nothing here was ever sent to a real chat. See "Not verified" and "Open questions".
+**Status:** implemented on branch feat/rich-buttons, revised after the first live test on feat/rich-buttons-2 (based on hd-test). **Not live-verified:** the real Telegram API is never called by the tests, and nothing here was ever sent to a real chat. See "Not verified" and "Open questions".
 **Source of truth:** https://core.telegram.org/bots/api, re-read on 2026-12-16: `InputRichBlockButtons`, `RichMessageButton`, "Rich Message Limits". Builds on SPEC-rich-message.md (which deliberately did not use buttons) and SPEC-task-detail.md.
 
 ## Facts from the docs
