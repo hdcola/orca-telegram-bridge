@@ -7356,3 +7356,17 @@ test('rich /tasks: a rich edit refused for its content falls back to plain for t
     assert.equal(manager.getState().logs.filter((e) => e.level === 'warn' && /rejected a rich message/.test(e.message)).length, 1)
   })
 })
+
+test('rich /tasks: "message is not modified" on a rich edit is success: no plain resend, no warn, no error toast', async () => {
+  await withRoles({ allowedUserIds: '43', roleAssignments: { '43': 'member' } }, async (controller, deps, manager) => {
+    deps.rich.accept = true
+    deps.taskItems.push({ number: 1, title: 'One', status: 'planned' })
+    deps.telegram.editRichMessage = async () => {
+      throw new TelegramApiError('Bad Request: message is not modified: specified new message content and reply markup are exactly the same', 400)
+    }
+    await within(controller.handleIncomingUpdate(buttonUpdate(1, 43, 43, 't:l')), 'not modified')
+    assert.equal(deps.editedMessages.length, 0, 'not resent as plain text')
+    assert.equal(deps.answeredCallbacks.at(-1)?.text, undefined)
+    assert.ok(!manager.getState().logs.some((e) => e.level === 'warn' || e.level === 'error'))
+  })
+})

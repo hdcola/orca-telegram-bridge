@@ -272,7 +272,7 @@ export function groupView(
   const body = shown.map((item, n) => [
     cell(String(n + 1)),
     cell(`#${item.number} ${clip(opts.redact(item.title), RICH_TITLE_CHARS)}`),
-    ...(withQuestion ? [cell(item.question ? clip(opts.redact(item.question), RICH_QUESTION_CHARS) : '')] : [])
+    ...(withQuestion ? [cell(item.question ? clip(opts.redact(item.question), RICH_QUESTION_CHARS) : '—')] : [])
   ])
   const keyboard = { inline_keyboard: [...grid, ...(nav.length ? [nav] : []), back] }
   return {

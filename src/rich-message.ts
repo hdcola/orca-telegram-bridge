@@ -44,6 +44,13 @@ function textLength(t: RichText | undefined): number {
   return textLength(t.text)
 }
 
+/** Levels of formatting inside a RichText: a plain string is 0, each bold/italic/code wrapper adds one. */
+function textDepth(t: RichText | undefined): number {
+  if (t === undefined || typeof t === 'string') return 0
+  if (Array.isArray(t)) return t.reduce((n, x) => Math.max(n, textDepth(x)), 0)
+  return 1 + textDepth(t.text)
+}
+
 type Measure = { chars: number; blocks: number; depth: number; columns: number }
 
 function measure(blocks: RichBlock[], depth: number, m: Measure): void {
@@ -55,6 +62,7 @@ function measure(blocks: RichBlock[], depth: number, m: Measure): void {
       case 'heading':
       case 'footer':
         m.chars += textLength(b.text)
+        m.depth = Math.max(m.depth, depth + textDepth(b.text))
         break
       case 'blockquote':
         measure(b.blocks, depth + 1, m)
@@ -69,7 +77,11 @@ function measure(blocks: RichBlock[], depth: number, m: Measure): void {
         for (const row of b.cells) {
           m.blocks++
           m.columns = Math.max(m.columns, row.length)
-          for (const c of row) m.chars += textLength(c.text)
+          for (const c of row) {
+            m.chars += textLength(c.text)
+            // table > row > cell > formatting
+            m.depth = Math.max(m.depth, depth + 2 + textDepth(c.text))
+          }
         }
         break
       case 'divider':
