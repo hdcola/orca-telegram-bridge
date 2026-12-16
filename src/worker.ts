@@ -3785,7 +3785,8 @@ export class BridgeRuntime {
     await this.appendLog('info', 'bridge', `Relaying a task answer for #${target.number} from ${cq.from.id} in chat ${msg.chat.id} to the Orca bot.`)
     await this.editTasksMessage(token, msg, sentView(check.option, target, redact, labels))
     // Said to the bot like any message of this person: same path, sender label, role prompt and reply.
-    const said: TelegramMessage = { ...msg, from: cq.from, text: answerMessage(shown.detail, check.option, check.prompt, check.decisions) }
+    // No reply context: /tasks may have been sent as a reply, and that is not part of this answer.
+    const said: TelegramMessage = { ...msg, reply_to_message: undefined, from: cq.from, text: answerMessage(shown.detail, check.option, check.prompt, check.decisions) }
     const rerun = (signal: AbortSignal | undefined) => this.processAuthorizedMessage(said, said.text ?? '', null, null, signal, 0)
     try {
       await rerun(this.pollAbort?.signal)

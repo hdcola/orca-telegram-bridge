@@ -7226,3 +7226,21 @@ test('answering needs the tasks permission before anything runs; free-text quest
     assert.ok(v.replyMarkup!.inline_keyboard.flat().every((b) => !b.callback_data.startsWith('t:a:')))
   })
 })
+
+test('answering: the relayed message carries no reply context, even when /tasks was sent as a reply', async () => {
+  await withRoles({ allowedUserIds: '43', roleAssignments: { '43': 'member' } }, async (controller, deps) => {
+    deps.taskShows.set(7, askedShow(7, 'e50', { question: { ...askedShow(7).item.question, decisions: [{ question: 'M?', replies: [{ label: 'Yes,\n merge' }] }] } }))
+    const update = buttonUpdate(1, 43, 43, 't:y:7:needs_you:0:e50:0:0')
+    update.callback_query!.message!.reply_to_message = {
+      message_id: 5,
+      from: { id: 99, is_bot: false, first_name: 'Other' },
+      chat: { id: 43, type: 'private' },
+      date: 1000,
+      text: 'QUOTED REPLIED TEXT'
+    }
+    await within(controller.handleIncomingUpdate(update), 'confirm as a reply')
+    assert.equal(deps.sentToBots.length, 1)
+    assert.ok(!deps.sentToBots[0].body.includes('QUOTED REPLIED TEXT') && !deps.sentToBots[0].body.includes('[quote'), deps.sentToBots[0].body)
+    assert.ok(deps.sentToBots[0].body.endsWith('Task 7): Yes, merge. Please record it on the item.'))
+  })
+})

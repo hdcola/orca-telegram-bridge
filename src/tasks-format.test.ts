@@ -445,6 +445,7 @@ test('checkAnswer: stale question, changed status, missing option and wrong bot 
   assert.deepEqual(ok, { ok: true, option: 'Not yet', prompt: 'Merge?', decisions: 1 })
   assert.equal(answerMessage(base, 'Not yet', 'Merge?', 1), 'Answer to the question on item #27 (Build /tasks): Not yet. Please record it on the item.')
   assert.equal(answerMessage(base, 'Yes', 'Merge?', 2), 'Answer to the question on item #27 (Build /tasks) — "Merge?": Yes. Please record it on the item.')
+  assert.equal(answerMessage(base, '  Yes,\n  merge\t now ', '', 1), 'Answer to the question on item #27 (Build /tasks): Yes, merge now. Please record it on the item.')
   assert.deepEqual(checkAnswer(base, true, { ...t, eventId: 'e6' }), { ok: false, why: 'stale' })
   assert.deepEqual(checkAnswer(base, true, { ...t, option: 2 }), { ok: false, why: 'stale' })
   assert.deepEqual(checkAnswer(base, true, { ...t, decision: 1 }), { ok: false, why: 'stale' })

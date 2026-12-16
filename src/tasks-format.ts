@@ -525,7 +525,7 @@ export function checkAnswer(
 export function answerMessage(detail: TaskDetail, option: string, prompt: string, decisions: number): string {
   const one = (t: string, max: number) => clip(t, max)
   const about = decisions > 1 && prompt ? ` — "${one(prompt, 140)}"` : ''
-  return `Answer to the question on item #${detail.number} (${one(detail.title, 100)})${about}: ${option}. Please record it on the item.`
+  return `Answer to the question on item #${detail.number} (${one(detail.title, 100)})${about}: ${option.replace(/\s+/g, ' ').trim()}. Please record it on the item.`
 }
 
 export function confirmView(
