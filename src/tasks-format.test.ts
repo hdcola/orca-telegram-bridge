@@ -1,5 +1,6 @@
 import { assert, test } from 'orca/testing'
 import {
+  parseAskComment,
   detailView,
   goneView,
   parseTaskDetail,
@@ -540,4 +541,43 @@ test('rich detail: not shrunk to 4096 (1500-char comments, a 10-event window), a
   assert.equal(older.callback_data, 't:e:27:planned:0:e2')
   // and the plain keyboard (shorter window) differs
   assert.notEqual(v.keyboard.inline_keyboard.flat().find((b) => b.text === '‹ older')!.callback_data, older.callback_data)
+})
+
+// ---- question comments: options as a list (e351 of a real item) ----
+const E351 =
+  'Review found no severe problems.\n\nFix the 3 minor findings and merge into hd-test for live testing?\n   - Yes, fix, merge and update the plugin (recommended) (recommended)\n   - Merge as is, fix later\n   - Not yet'
+
+test('parseAskComment: multi-line and collapsed one-line forms, recommended once; no match = null', () => {
+  const want = {
+    lead: 'Review found no severe problems. Fix the 3 minor findings and merge into hd-test for live testing?',
+    options: [
+      { label: 'Yes, fix, merge and update the plugin', recommended: true },
+      { label: 'Merge as is, fix later', recommended: false },
+      { label: 'Not yet', recommended: false }
+    ]
+  }
+  assert.deepEqual(parseAskComment(E351), want)
+  assert.deepEqual(parseAskComment(E351.replace(/\n\s*/g, ' ')), want)
+  assert.equal(parseAskComment('Just a comment - with a dash.'), null)
+  assert.equal(parseAskComment('Statement. - a - b'), null) // no question
+  assert.equal(parseAskComment('Q? - only one'), null)
+  assert.equal(parseAskComment('Q? - a\n - '), null)
+})
+
+test('detail view: a question comment shows the question, then one option per line (plain and rich)', () => {
+  const { detail } = detailOf([ev(1, 'commented', { text: E351, ask: { x: 1 } }), ev(2, 'commented', { text: 'Plain - text' })])
+  const view = detailView(detail, null, { group: 'needs_you', page: 1 }, { redact }, labels)
+  const lines = view.text.split('\n')
+  const i = lines.findIndex((x) => x.includes('💬 bot: Review found'))
+  assert.ok(lines[i].endsWith('live testing?'))
+  assert.deepEqual(lines.slice(i + 1, i + 4), ['   • Yes, fix, merge and update the plugin ⭐', '   • Merge as is, fix later', '   • Not yet'])
+  assert.ok(!view.text.includes('(recommended)'))
+  assert.ok(lines.some((x) => x.endsWith('💬 bot: Plain - text')))
+  const types = view.rich!.blocks.map((b) => b.type)
+  const list = view.rich!.blocks.find((b) => b.type === 'list')
+  assert.ok(list && list.type === 'list' && list.items.length === 3)
+  assert.ok(types.filter((t) => t === 'table').length === 2)
+  const json = JSON.stringify(view.rich!.blocks)
+  assert.ok(!json.includes('(recommended)') && json.includes('Yes, fix, merge and update the plugin ⭐'))
+  assert.ok(fitsRichLimits(view.rich!.blocks))
 })

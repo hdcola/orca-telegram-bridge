@@ -285,6 +285,8 @@ export function groupView(
 // ---- Level 3: one task's detail ----
 
 export type TaskDecision = { question: string; replies: { label: string; recommended: boolean }[] }
+/** A bot comment that carries a question: the lead (comment + question) and its options. */
+export type AskComment = { lead: string; options: { label: string; recommended: boolean }[] }
 export type TaskEvent = {
   id: string
   at: number
@@ -293,7 +295,7 @@ export type TaskEvent = {
     | { kind: 'made' }
     | { kind: 'linked'; linkKinds: string[] }
     | { kind: 'status'; from: string; to: string; note?: string }
-    | { kind: 'commented'; text: string; answered: boolean }
+    | { kind: 'commented'; text: string; answered: boolean; ask?: AskComment }
     | { kind: 'edited'; changes: { field: 'title' | 'doneMeans' | 'description'; from: string; to: string }[] }
 }
 /** Everything the detail may show. Internal ids (uid, bot, chat, madeBy, refs, devices) are not in this type. */
@@ -314,6 +316,26 @@ const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 /** A string, or an object's `text`/`note`/`reason` (the shape of wait and closeNote was never seen with a value). */
 const textOf = (v: unknown): string => (typeof v === 'string' ? v.trim() : str(obj(v).text) || str(obj(v).note) || str(obj(v).reason))
+
+/**
+ * Defensive parse of the bot's question comment: "<comment> <question>? - <opt> (recommended) (recommended) - <opt> ..."
+ * (options on their own `- ` lines, or all on one line once newlines are collapsed). Null when it does not match:
+ * the lead must end with "?" and there must be at least two non-empty options.
+ */
+export function parseAskComment(text: string): AskComment | null {
+  const multiline = /\n[ \t]*[-•][ \t]+/.test(text)
+  const parts = multiline ? text.split(/\n[ \t]*[-•][ \t]+/) : text.split(/\s-\s+/)
+  if (parts.length < 3) return null
+  const lead = parts[0].replace(/\s+/g, ' ').trim()
+  if (!lead.endsWith('?')) return null
+  const options: AskComment['options'] = []
+  for (const raw of parts.slice(1)) {
+    const label = raw.replace(/\(recommended\)/gi, '').replace(/\s+/g, ' ').trim()
+    if (!label) return null
+    options.push({ label, recommended: /\(recommended\)/i.test(raw) })
+  }
+  return { lead, options }
+}
 
 const EDITABLE = ['title', 'doneMeans', 'description'] as const
 
@@ -339,7 +361,8 @@ function parseEvent(raw: unknown): TaskEvent | null {
     case 'commented': {
       const text = str(data.text)
       if (!text) return null
-      return { id, at: e.at, actor, what: { kind: 'commented', text, answered: typeof data.answers === 'string' && data.answers !== '' } }
+      const ask = parseAskComment(text)
+      return { id, at: e.at, actor, what: { kind: 'commented', text, answered: typeof data.answers === 'string' && data.answers !== '', ...(ask ? { ask } : {}) } }
     }
     case 'edited': {
       const fields = obj(data.fields)
@@ -429,10 +452,15 @@ function eventParts(e: TaskEvent, safe: (text: string, max: number) => string, l
     case 'status':
       return [time, `🔄 ${st(w.from)} → ${st(w.to)}${w.note ? ` — ${safe(w.note, max.note)}` : ''}`]
     case 'commented':
-      return [time, `💬 ${who}${w.answered ? ` (${l.answered})` : ''}: ${safe(w.text, max.text)}`]
+      return [time, `💬 ${who}${w.answered ? ` (${l.answered})` : ''}: ${safe(w.ask ? w.ask.lead : w.text, max.text)}`]
     case 'edited':
       return [time, `✏️ ${w.changes.map((c) => `${l.fields[c.field]}: "${safe(c.from, max.field)}" → "${safe(c.to, max.field)}"`).join('; ')}`]
   }
+}
+
+/** Option labels of a question comment, one per entry, the recommended marker shown once (⭐, as in the summary). */
+function eventOptions(e: TaskEvent, safe: (text: string, max: number) => string): string[] {
+  return e.what.kind === 'commented' && e.what.ask ? e.what.ask.options.slice(0, MAX_OPTIONS * 2).map((o) => `${safe(o.label, 100)}${o.recommended ? ' ⭐' : ''}`) : []
 }
 
 const PLAIN_EVENT_MAX = { text: EVENT_TEXT_CHARS, note: 200, field: 60 }
@@ -440,7 +468,7 @@ const RICH_EVENT_MAX = { text: 1500, note: 400, field: 200 }
 
 function eventLine(e: TaskEvent, safe: (text: string, max: number) => string, l: DetailLabels): string {
   const [time, what] = eventParts(e, safe, l, PLAIN_EVENT_MAX)
-  return `${time} ${what}`
+  return [`${time} ${what}`, ...eventOptions(e, safe).map((o) => `   • ${o}`)].join('\n')
 }
 
 function summaryText(d: TaskDetail, safe: (text: string, max: number) => string, l: DetailLabels, compact: boolean): string {
@@ -590,7 +618,8 @@ export function detailView(
   // Rich
   const summaryRich = summaryBlocks(d, safe, l)
   const parts = d.events.map((e) => eventParts(e, safe, l, RICH_EVENT_MAX))
-  const richLengths = parts.map(([t, w]) => t.length + w.length + 1)
+  const richOpts = d.events.map((e) => eventOptions(e, safe))
+  const richLengths = parts.map(([t, w], i) => t.length + w.length + 1 + richOpts[i].reduce((a, o) => a + o.length + 1, 0))
   const richRoom = RICH_BUDGET - richChars(summaryRich) - 200
   const richWin = pickWindow(richLengths, anchor, d, richRoom)
   const blocks: RichBlock[] = [...summaryRich]
@@ -598,7 +627,17 @@ export function detailView(
     blocks.push(paragraph(l.noActivity))
   } else {
     blocks.push(heading(l.activity(richWin.lo + 1, richWin.a + 1, n), 5))
-    blocks.push(table(parts.slice(richWin.lo, richWin.a + 1).map(([time, what]) => [cell(time), cell(what)])))
+    // A table cell holds text only, so an event with options closes the table, shows its options as a list, and a new table continues.
+    let rows: RichTableCell[][] = []
+    for (let i = richWin.lo; i <= richWin.a; i++) {
+      rows.push([cell(parts[i][0]), cell(parts[i][1])])
+      if (richOpts[i].length) {
+        blocks.push(table(rows))
+        blocks.push(bulletList(richOpts[i]))
+        rows = []
+      }
+    }
+    if (rows.length) blocks.push(table(rows))
   }
   const richKeyboard = detailKeyboard(d, where, richLengths, richWin, richRoom, opts, labels)
 
