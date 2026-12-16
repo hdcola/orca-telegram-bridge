@@ -513,16 +513,20 @@ test('rich: redaction happens before the clip in blocks too', () => {
 test('rich: overview, group, detail, confirm, sent and gone all carry blocks; text and keyboard are the plain ones', () => {
   const o = overviewView('Bot', { needs_you: 2, in_progress: 1 }, labels)
   assert.deepEqual(o.rich.blocks[0], { type: 'heading', text: 'Tasks Bot', size: 3 })
-  assert.equal(o.rich.blocks[1].type, 'table')
+  assert.deepEqual(callbacksOf(o.rich.blocks), ['t:s:needs_you:0', 't:s:in_progress:0'])
+  assert.deepEqual(o.rich.keyboard, { inline_keyboard: [] })
+  assert.deepEqual(callbacksOf(o.rich.blocks), o.keyboard!.inline_keyboard.flat().map((b) => b.callback_data))
+  assert.ok(o.keyboard!.inline_keyboard.length === 2, 'fallback keeps the bottom buttons')
   const items: BotItem[] = Array.from({ length: 7 }, (_, i) => ({ number: i + 1, title: `T${i}`, status: 'planned' }))
   const g = groupView('planned', items, 0, { redact }, labels)
   const btns = g.rich.blocks.filter((b) => b.type === 'buttons')
   assert.equal(btns.length, 5)
-  assert.deepEqual(btns.map((b) => b.type === 'buttons' && b.buttons[0].text), ['#1 T0', '#2 T1', '#3 T2', '#4 T3', '#5 T4'])
+  assert.deepEqual(btns.map((b) => b.type === 'buttons' && b.buttons[0].text), ['#1', '#2', '#3', '#4', '#5'])
   assert.ok(g.text.includes('1. #1 T0'))
   const q = groupView('needs_you', [{ number: 9, title: 'Q', status: 'needs_you', question: 'Why?' }], 0, { redact }, labels)
   assert.deepEqual(q.rich.blocks.slice(1), [
-    { type: 'buttons', buttons: [{ text: '#9 Q', callback_data: 't:i:9:needs_you:0', style: 'link' }], align: 'left' },
+    { type: 'buttons', buttons: [{ text: '#9', callback_data: 't:i:9:needs_you:0', style: 'link' }], align: 'left' },
+    { type: 'paragraph', text: 'Q' },
     { type: 'paragraph', text: '❓ Why?' }
   ])
   assert.equal(groupView('planned', [], 0, { redact }, labels).rich.blocks.length, 2)
@@ -709,9 +713,12 @@ test('rich group list: fallback (plain text + keyboard) still offers every task 
   const items: BotItem[] = [{ number: 3, title: `${'a'.repeat(75)} TOKENABCDEFGH tail`, status: 'planned' }]
   const g = groupView('planned', items, 0, { redact: cutRedact }, labels)
   assert.deepEqual(g.keyboard.inline_keyboard[0], [{ text: '1', callback_data: 't:i:3:planned:0' }])
-  const text = (g.rich.blocks.find((b) => b.type === 'buttons') as Extract<RichBlock, { type: 'buttons' }>).buttons[0].text
-  assert.ok(!text.includes('TOKEN') && [...text].length <= 80 + 4)
-  assert.ok(!/\be\d|event|\bid\b/i.test(text))
+  const para = g.rich.blocks.find((b) => b.type === 'paragraph') as Extract<RichBlock, { type: 'paragraph' }>
+  const text = String(para.text)
+  assert.ok(!text.includes('TOKEN') && text.startsWith('a'.repeat(75)), 'full title as text, redacted before the clip')
+  const long = groupView('planned', [{ number: 1, title: 'w'.repeat(500), status: 'planned' }], 0, { redact }, labels)
+  assert.equal([...String((long.rich.blocks[2] as { text: string }).text)].length, 300, 'clipped only at the generous limit')
+  assert.deepEqual(callbacksOf(g.rich.blocks), ['t:i:3:planned:0'])
 })
 
 test('rich detail: options are buttons right under the question, same callbacks, not repeated at the bottom or as a list', () => {
@@ -747,4 +754,13 @@ test('rich detail: several decisions are numbered, each under its own question; 
   const none = detailView(answerable({ status: 'in_progress' }), null, where, { redact }, labels)
   assert.deepEqual(callbacksOf(none.rich.blocks), [])
   assert.ok(JSON.stringify(none.rich.blocks).includes('Yes'), 'options still listed as text')
+})
+
+test('rich confirm: Confirm and Cancel are content buttons with the old callbacks, nothing at the bottom; the fallback keeps them at the bottom', () => {
+  const { detail } = detailOf([])
+  const target = { number: 27, group: 'needs_you' as const, page: 0, eventId: 'e2', decision: 0, option: 1 }
+  const v = confirmView(detail, 'Yes', target, { redact }, labels)
+  assert.deepEqual(callbacksOf(v.rich.blocks), v.keyboard.inline_keyboard.flat().map((b) => b.callback_data))
+  assert.deepEqual(v.rich.keyboard, { inline_keyboard: [] })
+  assert.equal(v.keyboard.inline_keyboard.flat().length, 2)
 })

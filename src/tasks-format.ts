@@ -202,12 +202,13 @@ export function overviewView(
   const rows = shown.map((g) => [{ text: `${GROUP_ICON[g]} ${labels.groups[g]} (${grouped[g]})`, callback_data: tasksGroupData(g, 0) }])
   if (rows.length === 0) return { text: labels.empty, rich: { blocks: paragraphs(labels.empty) } }
   const [first, ...rest] = labels.title(botName).split('\n')
+  // Rich: one button per category in the content (count in the text); nothing is left for the bottom.
   const blocks: RichBlock[] = [
     heading(first, 3),
     ...paragraphs(rest.join('\n')),
-    table(shown.map((g) => [cell(`${GROUP_ICON[g]} ${labels.groups[g]}`), cell(String(grouped[g]))]))
+    ...shown.flatMap((g) => buttonRows([{ text: `${GROUP_ICON[g]} ${labels.groups[g]} (${grouped[g]})`, callback_data: tasksGroupData(g, 0) }]))
   ]
-  return { text: labels.title(botName), keyboard: { inline_keyboard: rows }, rich: { blocks } }
+  return { text: labels.title(botName), keyboard: { inline_keyboard: rows }, rich: { blocks, keyboard: { inline_keyboard: [] } } }
 }
 
 export function clip(text: string, max: number): string {
@@ -222,6 +223,7 @@ export function itemsOfGroup(group: TaskGroup, items: BotItem[]): BotItem[] {
 
 const TASK_LINE_CHARS = 300
 // Rich messages hold 32768 characters, so a field is clipped for readability, not to share 4096.
+const RICH_TITLE_CHARS = 300
 const RICH_QUESTION_CHARS = 400
 const BUTTONS_PER_ROW = 5
 
@@ -268,19 +270,17 @@ export function groupView(
   }
   const header = `${GROUP_ICON[group]} ${labels.groups[group]} (${items.length})${pages > 1 ? ` · ${labels.page(current + 1, pages)}` : ''}`
   const text = `${header}\n\n${lines.join('\n')}`
-  // Rich: each task is a link-style button right in the content (same callback as the numbered grid), the
-  // question gist under it; only the paging and Back stay in the bottom keyboard. A button that cannot be
-  // one (callback over 64 bytes) keeps its numbered button at the bottom.
+  // Rich: a block cannot put a button inside a line of text, so each task is a short row with its number
+  // button (`#32`, same callback as the numbered grid) followed by the full title as normal wrapped text,
+  // then the question gist for Needs you. Paging and Back stay in the bottom keyboard. A number button that
+  // cannot be one (callback over 64 bytes) keeps its numbered button at the bottom.
   const body: RichBlock[] = []
   const leftover: Keyboard['inline_keyboard'][number] = []
   shown.forEach((item, n) => {
-    const button: RichButton = {
-      text: `#${item.number} ${clip(opts.redact(item.title), TASK_TITLE_CHARS)}`,
-      callback_data: tasksDetailData(item.number, group, current, null),
-      style: 'link'
-    }
+    const button: RichButton = { text: `#${item.number}`, callback_data: tasksDetailData(item.number, group, current, null), style: 'link' }
     if (isValidCallbackButton(button)) body.push(...buttonRows([button]))
     else leftover.push({ text: String(n + 1), callback_data: button.callback_data })
+    body.push(paragraph(clip(opts.redact(item.title), RICH_TITLE_CHARS)))
     if (withQuestion && item.question) body.push(paragraph(`❓ ${clip(opts.redact(item.question), RICH_QUESTION_CHARS)}`))
   })
   const keyboard = { inline_keyboard: [...grid, ...(nav.length ? [nav] : []), back] }
@@ -773,7 +773,17 @@ export function confirmView(
   const text = opts.redact(l.confirmAnswer(clip(option, 100), detail.number, clip(opts.redact(detail.title), 120)))
   return {
     text,
-    rich: { blocks: paragraphs(text) },
+    // Rich: Confirm / Cancel are buttons in the content; the bottom keeps nothing.
+    rich: {
+      blocks: [
+        ...paragraphs(text),
+        ...buttonRows([
+          { text: l.confirm, callback_data: tasksAnswerData('confirm', target.number, target.group, target.page, target.eventId, target.decision, target.option), style: 'success' },
+          { text: l.cancel, callback_data: tasksDetailData(target.number, target.group, target.page, null) }
+        ])
+      ],
+      keyboard: { inline_keyboard: [] }
+    },
     keyboard: {
       inline_keyboard: [
         [
