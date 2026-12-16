@@ -40,7 +40,7 @@ Commands the bridge runs, all read-only, bot name from the chat binding:
 | `made` | `{title, status, doneMeans, description?}` | `🆕 created` |
 | `linked` | `{links:["dispatch:ctx_…"]}` | `🔗 linked worker` (kind before `:`: dispatch→worker, pr→PR, url/file/automation by name; the ref is never shown) |
 | `status` | `{from, to, cause?, note?, actsFor?}` (`cause`: `answer`; `note` on →waiting; `actsFor` on →done) | `🔄 in progress → waiting` + ` — <note>` when `note` is a string |
-| `commented` | bot: `{text}`; owner: `{text, requestId, answers:<eventId>}`; bot question: `{text, ask:{…}}` | `💬 bot: <text>` / `💬 owner: <text>`; `💬 owner (answer): <text>` when `answers` is present. `ask` is never read (its content is already in `text`) |
+| `commented` | bot: `{text}`; owner: `{text, requestId, answers:<eventId>}`; bot question: `{text, ask:{…}}` | `💬 bot: <text>` / `💬 owner: <text>`; `💬 owner (answer): <text>` when `answers` is present. `ask` is never read (its content is already in `text`). A bot comment that carries a question (lead ending in `?`, then ≥2 options as `- ` lines or ` - ` separated) is parsed defensively (`parseAskComment`): the lead (comment + question) is the comment line, then each option on its own line `   • <option>` (plain) or as a bullet list (rich; the table is closed before the list and a new one continues), `(recommended)` stripped (it may repeat) and shown once as `⭐`. No match: the text is shown unchanged |
 | `edited` | `{fields:{title|doneMeans|…:{from,to}}}` | `✏️ title: "<from>" → "<to>"` per known string field (title, doneMeans, description; each value ≤60) |
 | any other / future | any | skipped (not counted, not part of paging) |
 
