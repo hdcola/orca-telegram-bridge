@@ -165,6 +165,8 @@ export type DetailLabels = {
   linkedWorker: string
   linkedPr: string
   linkedOther: (kind: string) => string
+  workerStarted: string
+  workerDone: string
   actorBot: string
   actorOwner: string
   actorOther: string
@@ -294,6 +296,8 @@ export type TaskEvent = {
   what:
     | { kind: 'made' }
     | { kind: 'linked'; linkKinds: string[] }
+    | { kind: 'workerStarted'; title: string }
+    | { kind: 'workerDone'; state: string; subject: string }
     | { kind: 'status'; from: string; to: string; note?: string }
     | { kind: 'commented'; text: string; answered: boolean; ask?: AskComment }
     | { kind: 'edited'; changes: { field: 'title' | 'doneMeans' | 'description'; from: string; to: string }[] }
@@ -378,6 +382,41 @@ function parseEvent(raw: unknown): TaskEvent | null {
 }
 
 /**
+ * The events plus one "worker started" entry per link (at `startedAt`) and a "worker done" entry
+ * (at `settledAt`, with state and `report.subject`; never the report body), sorted by time (events
+ * first on a tie). A `linked` event whose dispatch refs match a link is not shown on its own: the
+ * "worker started" entry stands for it. Refs are read here for that match only and never kept.
+ * Entry ids (`ws<i>`, `wd<i>`) are synthetic and stay valid as paging anchors.
+ */
+function mergeWorkers(rawLinks: unknown[], rawEvents: unknown[]): TaskEvent[] {
+  const refs = new Set<string>()
+  for (const l of rawLinks) {
+    // Only a link that gets its own "worker started" entry replaces its `linked` event.
+    if (str(obj(l).kind) !== 'dispatch' || !str(obj(l).title) || typeof obj(l).startedAt !== 'number') continue
+    for (const r of [str(obj(l).ref), str(obj(l).latest)]) if (r) refs.add(`dispatch:${r}`)
+  }
+  const events = rawEvents
+    .map((raw) => {
+      const e = obj(raw)
+      if (e.kind !== 'linked' || !Array.isArray(obj(e.data).links)) return raw
+      const rest = (obj(e.data).links as unknown[]).filter((x) => !(typeof x === 'string' && refs.has(x)))
+      return { ...e, data: { ...obj(e.data), links: rest } }
+    })
+    .map(parseEvent)
+    .filter((e): e is TaskEvent => e !== null)
+  const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+  const workers: TaskEvent[] = []
+  rawLinks.forEach((raw, i) => {
+    const l = obj(raw)
+    const title = str(l.title)
+    if (!title) return
+    if (ok(l.startedAt)) workers.push({ id: `ws${i}`, at: l.startedAt, actor: 'other', what: { kind: 'workerStarted', title } })
+    if (ok(l.settledAt)) workers.push({ id: `wd${i}`, at: l.settledAt, actor: 'other', what: { kind: 'workerDone', state: str(l.state), subject: str(obj(l.report).subject) } })
+  })
+  return [...events, ...workers].map((e, i) => ({ e, i })).sort((a, b) => a.e.at - b.e.at || a.i - b.i).map((x) => x.e)
+}
+
+/**
  * Whitelist for `orca bot item show --json`: a new object is built from named fields only.
  * `ownerBotId` and `ownerBotName` are returned apart, for the owner check; never part of what is shown.
  */
@@ -393,6 +432,7 @@ export function parseTaskDetail(result: unknown): { detail: TaskDetail; ownerBot
       .map((x) => ({ label: str(obj(x).label), recommended: obj(x).recommended === true }))
       .filter((x) => x.label)
   }))
+  const rawLinks = Array.isArray(item.links) ? item.links : []
   const qText = str(q.gist) || str(q.text) || questionString
   const detail: TaskDetail = {
     number: item.number,
@@ -406,7 +446,7 @@ export function parseTaskDetail(result: unknown): { detail: TaskDetail; ownerBot
     links: (Array.isArray(item.links) ? item.links : [])
       .map((l) => ({ title: str(obj(l).title), state: str(obj(l).state), agent: str(obj(l).agent) }))
       .filter((l) => l.title),
-    events: (Array.isArray(r.events) ? r.events : []).map(parseEvent).filter((e): e is TaskEvent => e !== null)
+    events: mergeWorkers(rawLinks, Array.isArray(r.events) ? r.events : [])
   }
   return { detail, ownerBotId: str(obj(item.owner).botId), ownerBotName: str(obj(item.owner).name) }
 }
@@ -449,6 +489,10 @@ function eventParts(e: TaskEvent, safe: (text: string, max: number) => string, l
         time,
         `🔗 ${w.linkKinds.map((k) => (k === 'dispatch' ? l.linkedWorker : k === 'pr' ? l.linkedPr : l.linkedOther(safe(k, 20)))).join(', ')}`
       ]
+    case 'workerStarted':
+      return [time, `🤖 ${l.workerStarted}: ${safe(w.title, max.note)}`]
+    case 'workerDone':
+      return [time, `🏁 ${l.workerDone}${w.state ? ` (${safe(w.state, 20)})` : ''}${w.subject ? `: ${safe(w.subject, max.note)}` : ''}`]
     case 'status':
       return [time, `🔄 ${st(w.from)} → ${st(w.to)}${w.note ? ` — ${safe(w.note, max.note)}` : ''}`]
     case 'commented':
