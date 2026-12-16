@@ -6881,18 +6881,17 @@ test('/tasks pages through more than 100 items by chaining nextCursor, clamps th
   const items = Array.from({ length: 230 }, (_, i) => taskItem(i + 1, `Task ${i + 1}`, 'planned', { description: 'PRIVATE DESCRIPTION' }))
   await withRoles({ allowedUserIds: '43', roleAssignments: { '43': 'member' } }, async (controller, deps) => {
     deps.taskItems.push(...items)
-    await within(controller.handleIncomingUpdate(buttonUpdate(1, 43, 43, 't:s:planned:22')), 'last page')
+    await within(controller.handleIncomingUpdate(buttonUpdate(1, 43, 43, 't:s:planned:45')), 'last page')
     assert.deepEqual(deps.itemCalls.map((c) => c.cursor), [undefined, '100', '200'])
     const edit = deps.editedMessages.at(-1)!
-    assert.match(edit.text, /\(230\) · page 23\/23/)
-    assert.deepEqual(edit.text.split('\n').filter((l) => /^\d+\./.test(l)), Array.from({ length: 10 }, (_, i) => `${i + 1}. #${221 + i} Task ${221 + i}`))
+    assert.match(edit.text, /\(230\) · page 46\/46/)
+    assert.deepEqual(edit.text.split('\n').filter((l) => /^\d+\./.test(l)), Array.from({ length: 5 }, (_, i) => `${i + 1}. #${226 + i} Task ${226 + i}`))
     await within(controller.handleIncomingUpdate(buttonUpdate(2, 43, 43, 't:s:planned:9999')), 'clamped')
-    assert.match(deps.editedMessages.at(-1)!.text, /page 23\/23/)
+    assert.match(deps.editedMessages.at(-1)!.text, /page 46\/46/)
     assert.ok(deps.editedMessages.every((e) => !e.text.includes('PRIVATE')))
     assert.deepEqual(deps.editedMessages.at(-1)!.replyMarkup?.inline_keyboard.map((r) => r.map((b) => b.callback_data)), [
-      ['t:i:221:planned:22', 't:i:222:planned:22', 't:i:223:planned:22', 't:i:224:planned:22', 't:i:225:planned:22'],
-      ['t:i:226:planned:22', 't:i:227:planned:22', 't:i:228:planned:22', 't:i:229:planned:22', 't:i:230:planned:22'],
-      ['t:s:planned:21', 't:n'],
+      ['t:i:226:planned:45', 't:i:227:planned:45', 't:i:228:planned:45', 't:i:229:planned:45', 't:i:230:planned:45'],
+      ['t:s:planned:44', 't:n'],
       ['t:l']
     ])
   })

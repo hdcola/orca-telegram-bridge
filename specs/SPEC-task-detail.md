@@ -6,12 +6,12 @@
 
 ## Owner decisions (this round)
 1. **One tier.** Member and Full access see the SAME information: everyone with the `tasks` permission. Groups behave like private chats. The only thing never shown is internal ids: `uid`, bot ids, chat ids, `madeBy`, event/dispatch refs, device ids. (This also replaces SPEC-tasks' "Full access also sees the question" rule: level 2 now shows the question snippet to everyone.)
-2. **UI.** Level 2 keeps text lines (`1. #31 Title`) plus a numbered button grid (5 per row, 10 per page), then `‹ page n/m ›` and `‹ Back`. Level 3 edits the same message: summary, then the latest 10 events chat-style (newest last); buttons `‹ older` `newer ›`, `🔄 Refresh`, `‹ Back` to the list page it came from. No cache, no server-side state, stateless callbacks anchored by event id.
+2. **UI.** Level 2 keeps text lines (`1. #31 Title`) plus a numbered button grid (one row of 5, 5 tasks per page), then `‹ page n/m ›` and `‹ Back`. Level 3 edits the same message: summary, then the latest 10 events chat-style (newest last); buttons `‹ older` `newer ›`, `🔄 Refresh`, `‹ Back` to the list page it came from. No cache, no server-side state, stateless callbacks anchored by event id.
 3. **Answering from Telegram:** designed, blocked by the CLI, left as an open question.
 
 ## Levels
-- **Level 1/2 (unchanged logic):** overview by category; category list, 10 per page.
-- **Level 2 text:** header `🔴 Needs you (2) · page 1/3`, then one line per task `1. #31 <full title>` (number = position on the page; titles are redacted and clipped only at 300 chars as a safety bound for the 4096 limit). For Needs-you items a second line `   ❓ <question gist, ≤120 chars>`. Buttons: the digits `1`…`10` (label = position), 5 per row, callback `t:i:<number>:<group>:<page>`; then one row `‹` `page n/m` `›` (`page n/m` is a no-op button, callback `t:n`, answered silently) and `‹ Back`. Only one page: no nav row.
+- **Level 1/2 (unchanged logic):** overview by category; category list, 5 per page.
+- **Level 2 text:** header `🔴 Needs you (2) · page 1/3`, then one line per task `1. #31 <full title>` (number = position on the page; titles are redacted and clipped only at 300 chars as a safety bound for the 4096 limit). For Needs-you items a second line `   ❓ <question gist, ≤120 chars>`. Buttons: the digits `1`…`5` (label = position), one row of 5, callback `t:i:<number>:<group>:<page>`; then one row `‹` `page n/m` `›` (`page n/m` is a no-op button, callback `t:n`, answered silently) and `‹ Back`. Only one page: no nav row.
 - **Level 3 (detail):** see "Layout". Edits the same message (`editMessageText` + `replyMarkup`, plain text, no parse mode).
 
 ## Data and commands (verified on real data, 2026-12-15)
@@ -63,7 +63,7 @@ Activity 5–14 of 36
 08-12 21:40 💬 bot: …
 …
 ```
-Limits (Telegram: 4096 UTF-16 units; budget **3800**): summary fields clipped (doneMeans/wait/closeNote 300, description 400, question 500, ≤3 decisions, ≤8 options of ≤60, prompt ≤140). Event text ≤400 chars, newlines collapsed. Window = up to 10 events; the oldest are dropped from the window while the total exceeds the budget (at least one event is always kept, clipped further if needed); a summary over 2800 chars is rebuilt compact (description dropped, fields ≤150). Last resort hard clip at 4000. Redaction (`this.redact`) is applied to the whole text of every dynamic string **before** clipping (never to a pre-clipped prefix, which could leave part of a secret), and the finished text is redacted again. Level 2 shares a budget (≈3800 chars) across its 10 lines: titles shrink from 300 chars (down to a floor of 40) so ten long titles plus ten 120-char questions still fit, with a final hard clip at 4000.
+Limits (Telegram: 4096 UTF-16 units; budget **3800**): summary fields clipped (doneMeans/wait/closeNote 300, description 400, question 500, ≤3 decisions, ≤8 options of ≤60, prompt ≤140). Event text ≤400 chars, newlines collapsed. Window = up to 10 events; the oldest are dropped from the window while the total exceeds the budget (at least one event is always kept, clipped further if needed); a summary over 2800 chars is rebuilt compact (description dropped, fields ≤150). Last resort hard clip at 4000. Redaction (`this.redact`) is applied to the whole text of every dynamic string **before** clipping (never to a pre-clipped prefix, which could leave part of a secret), and the finished text is redacted again. Level 2 shares a budget (≈3800 chars) across its 5 lines (page size 5): titles shrink from 300 chars only when needed (floor 40) so five long titles plus five 120-char questions still fit, with a final hard clip at 4000.
 
 ## Stateless callbacks (≤64 bytes)
 - `t:s:<group>:<page>` / `t:l` — level 2 / 1 (as before; Back from detail = `t:s`).

@@ -124,7 +124,7 @@ test('the parser reads the real question object (gist, else text) and still acce
   assert.deepEqual(page.items.map((i) => i.question), ['Short gist', 'Only text', undefined])
 })
 
-test('group view: numbered lines, numbered 5-per-row buttons, page row and Back; redacts, clamps, question for everyone', () => {
+test('group view: numbered lines, one row of 5 numbered buttons, page row and Back; redacts, clamps, question for everyone', () => {
   const items: BotItem[] = Array.from({ length: 25 }, (_, i) => ({
     number: i + 31,
     title: i === 0 ? `Fix SECRET ${'x'.repeat(400)}` : `Item ${i + 31}`,
@@ -132,9 +132,9 @@ test('group view: numbered lines, numbered 5-per-row buttons, page row and Back;
     question: `Which SECRET? ${'q'.repeat(300)}`
   }))
   const first = groupView('needs_you', items, 0, { redact }, labels)
-  assert.match(first.text, /^🔴 Needs you \(25\) · page 1\/3\n\n1\. #31 Fix \*\*\* x+…/)
+  assert.match(first.text, /^🔴 Needs you \(25\) · page 1\/5\n\n1\. #31 Fix \*\*\* x+…/)
   assert.ok(!first.text.includes('SECRET'))
-  assert.equal(first.text.split('\n').filter((l) => /^\d+\. #/.test(l)).length, 10)
+  assert.equal(first.text.split('\n').filter((l) => /^\d+\. #/.test(l)).length, 5)
   assert.ok(first.text.split('\n').find((l) => l.startsWith('1. '))!.length <= 3 + 5 + 300)
   const q = first.text.split('\n').find((l) => l.startsWith('   ❓'))!
   assert.ok(q.length <= 5 + 120)
@@ -142,18 +142,17 @@ test('group view: numbered lines, numbered 5-per-row buttons, page row and Back;
     first.keyboard.inline_keyboard.map((r) => r.map((b) => [b.text, b.callback_data])),
     [
       [['1', 't:i:31:needs_you:0'], ['2', 't:i:32:needs_you:0'], ['3', 't:i:33:needs_you:0'], ['4', 't:i:34:needs_you:0'], ['5', 't:i:35:needs_you:0']],
-      [['6', 't:i:36:needs_you:0'], ['7', 't:i:37:needs_you:0'], ['8', 't:i:38:needs_you:0'], ['9', 't:i:39:needs_you:0'], ['10', 't:i:40:needs_you:0']],
-      [['page 1/3', 't:n'], ['›', 't:s:needs_you:1']],
+      [['page 1/5', 't:n'], ['›', 't:s:needs_you:1']],
       [['Back', 't:l']]
     ]
   )
   assert.ok(first.text.length < 4096)
 
   const last = groupView('needs_you', items, 99, { redact }, labels)
-  assert.match(last.text, /page 3\/3/)
+  assert.match(last.text, /page 5\/5/)
   assert.deepEqual(last.keyboard.inline_keyboard.map((r) => r.map((b) => b.callback_data)), [
-    ['t:i:51:needs_you:2', 't:i:52:needs_you:2', 't:i:53:needs_you:2', 't:i:54:needs_you:2', 't:i:55:needs_you:2'],
-    ['t:s:needs_you:1', 't:n'],
+    ['t:i:51:needs_you:4', 't:i:52:needs_you:4', 't:i:53:needs_you:4', 't:i:54:needs_you:4', 't:i:55:needs_you:4'],
+    ['t:s:needs_you:3', 't:n'],
     ['t:l']
   ])
 
@@ -358,9 +357,9 @@ test('a secret that a clip would cut in two is still masked; no events and the g
   assert.deepEqual(goneView({ group: 'closed', page: 3 }, labels), { text: 'Gone', keyboard: { inline_keyboard: [[{ text: 'Back', callback_data: 't:s:closed:3' }]] } })
 })
 
-test('group view stays within Telegram\'s 4096 chars with ten 300+ char titles and long questions', () => {
+test('group view stays within Telegram\'s 4096 chars with five 300+ char titles and long questions', () => {
   for (const status of ['needs_you', 'planned']) {
-    const items: BotItem[] = Array.from({ length: 10 }, (_, i) => ({
+    const items: BotItem[] = Array.from({ length: 5 }, (_, i) => ({
       number: 100000 + i,
       title: `${'T'.repeat(400)}`,
       status,
@@ -369,7 +368,7 @@ test('group view stays within Telegram\'s 4096 chars with ten 300+ char titles a
     const group = status === 'needs_you' ? 'needs_you' : 'planned'
     const v = groupView(group, items, 0, { redact }, labels)
     assert.ok(v.text.length <= 4096, `${group}: ${v.text.length}`)
-    assert.equal(v.text.split('\n').filter((l) => /^\d+\. #/.test(l)).length, 10)
+    assert.equal(v.text.split('\n').filter((l) => /^\d+\. #/.test(l)).length, 5)
   }
   // A few short items keep the full 300-char titles.
   const few = groupView('planned', [{ number: 1, title: 'T'.repeat(400), status: 'planned' }], 0, { redact }, labels)

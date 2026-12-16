@@ -9,7 +9,7 @@ export type BotItemPage = { counts: Record<string, number>; items: BotItem[]; ne
 export const TASK_GROUPS = ['needs_you', 'in_progress', 'waiting', 'planned', 'closed', 'other'] as const
 export type TaskGroup = (typeof TASK_GROUPS)[number]
 
-export const TASKS_PAGE_SIZE = 10
+export const TASKS_PAGE_SIZE = 5
 export const TASK_TITLE_CHARS = 80
 export const TASK_QUESTION_CHARS = 120
 
@@ -202,7 +202,7 @@ export function groupView(
   const pages = Math.ceil(items.length / TASKS_PAGE_SIZE)
   const current = Math.min(Math.max(0, page), pages - 1)
   const shown = items.slice(current * TASKS_PAGE_SIZE, (current + 1) * TASKS_PAGE_SIZE)
-  // 10 titles of 300 chars plus 10 questions would pass Telegram's 4096: share a budget per line.
+  // up to 5 titles of 300 chars plus 5 questions would pass Telegram's 4096: share a budget per line.
   const withQuestion = group === 'needs_you'
   const titleMax = Math.max(40, Math.min(TASK_LINE_CHARS, Math.floor(DETAIL_BUDGET / shown.length) - 20 - (withQuestion ? TASK_QUESTION_CHARS + 6 : 0)))
   const lines = shown.map((item, n) => {
