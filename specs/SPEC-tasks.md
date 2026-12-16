@@ -8,7 +8,7 @@
 
 - **Level 1 (overview):** one message with one button per non-empty category, with its count: `🔴 Needs you (2)`, `🟡 In progress (3)`, `⏳ Waiting (1)`, `📋 Planned (4)`, `✅ Closed (25)`, and `❔ Other (n)` only when needed. Counts come from the `counts` field of `orca bot item list --bot <bot> --json`. No tasks at all: one friendly line, no buttons.
 - **Level 2 (category):** tap a category: the same message becomes the task list of that category, 10 per page, with `‹` `›` buttons (only where there is a previous/next page) and `‹ Back` to level 1. A page line shows `page 2/3`.
-- Switching level or page is `editMessageText` on the same message (buttons included). A tap that changes nothing (Telegram "message is not modified") is ignored.
+- Switching level or page is `editMessageText` on the same message (buttons included). A tap that changes nothing (Telegram "message is not modified") counts as success: the tap is answered, nothing is logged or reported; any other edit failure is reported like a CLI failure.
 
 ## Statuses (verified against real `orca bot item list --json`)
 - `orca bot item set --help` names the statuses as `planned | in-progress | waiting | needs-you | done | canceled` (the `--status` flag form, hyphenated).
@@ -39,7 +39,7 @@
 - Closed items show number + title only.
 
 ## Errors and empty states
-- CLI failure: `appendLog('warn', 'orca-cli', …)` like `/automations`, `emitState()`. A role with `errorDetails` gets the redacted, truncated detail; any other role gets one plain line ("Could not get the tasks right now."). On a button tap the text is shown as an alert (toast) and the list on screen stays.
+- CLI failure: `appendLog('warn', 'orca-cli', …)` like `/automations`, `emitState()`. A role with `errorDetails`, in a private chat, gets the redacted, truncated detail (like the [Details] button, never in a group); any other role, and anyone in a group, gets one plain line ("Could not get the tasks right now."). On a button tap the text is shown as an alert (toast) and the list on screen stays.
 - Empty category (it changed since the overview): "Nothing here." with `‹ Back`. No tasks at all: "No tasks yet. 🎉".
 - No arguments are used: `/tasks foo` behaves like `/tasks`.
 - No audit entry for listing (read-only, like `/automations`); a refusal by role is audited as for every command (`refused`).
@@ -54,6 +54,6 @@
 4. [x] A role without `tasks` is refused for the commands and the buttons, and the CLI is not called.
 5. [x] Member sees number + title only; Full access also sees the truncated `question` on Needs you items; description, doneMeans, closeNote, links, chat, owner, uid and `wait` never appear.
 6. [x] Unknown statuses appear under Other, never dropped.
-7. [x] CLI failure: plain line for Member, redacted detail for `errorDetails`; a warn is logged.
+7. [x] CLI failure: plain line for Member and in any group, redacted detail for `errorDetails` in private chats; a warn is logged.
 8. [x] i18n and the Roles editor in en, pt-BR, es, zh-CN; the four READMEs list the command and the permission.
 9. [x] Typecheck and the full test suite pass.

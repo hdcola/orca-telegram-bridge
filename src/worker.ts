@@ -3484,7 +3484,7 @@ export class BridgeRuntime {
         const view = await this.tasksOverview(binding.botName)
         await this.safeSendTelegram(token, msg.chat.id, view.text, msg.message_id, false, view.keyboard)
       } catch (err) {
-        const text = await this.tasksFailure(err, role, tgChatId)
+        const text = await this.tasksFailure(err, role, msg.chat)
         await this.safeSendTelegram(token, msg.chat.id, text, msg.message_id)
       }
       return true
@@ -3686,11 +3686,12 @@ export class BridgeRuntime {
   }
 
   // The warn log as /automations does; a plain line unless the role may see technical detail.
-  private async tasksFailure(err: unknown, role: BridgeRole, tgChatId: string): Promise<string> {
+  private async tasksFailure(err: unknown, role: BridgeRole, chat: TelegramChat): Promise<string> {
     const message = err instanceof Error ? err.message : String(err)
-    await this.appendLog('warn', 'orca-cli', `Listing Orca tasks failed: ${message}`, describeError(err, { tgChatId }))
+    await this.appendLog('warn', 'orca-cli', `Listing Orca tasks failed: ${message}`, describeError(err, { tgChatId: String(chat.id) }))
     this.emitState()
-    return roleAllows(role, 'errorDetails')
+    // Technical detail like [Details]: only in a private chat, and only for a role that has errorDetails.
+    return !isGroupChat(chat) && roleAllows(role, 'errorDetails')
       ? this.i18n.tasks.failedDetail(truncateText(this.redact(message), MAX_DETAIL_CHARS))
       : this.i18n.tasks.failed
   }
@@ -3733,7 +3734,7 @@ export class BridgeRuntime {
       }
       await this.safeAnswerCallbackQuery(token, cq.id)
     } catch (err) {
-      const text = await this.tasksFailure(err, role, tgChatId)
+      const text = await this.tasksFailure(err, role, msg.chat)
       await this.safeAnswerCallbackQuery(token, cq.id, text.slice(0, 190), true)
     }
   }

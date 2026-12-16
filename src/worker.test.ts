@@ -5002,10 +5002,11 @@ function asJson(value: unknown): JsonValue {
 async function withRoles(
   config: Record<string, JsonValue>,
   run: (controller: BridgeRuntime, deps: ReturnType<typeof makeMockDeps>, manager: BridgeManager) => Promise<void>,
-  orcaCli: Partial<OrcaCliRunner> = {}
+  orcaCli: Partial<OrcaCliRunner> = {},
+  telegram: Partial<TelegramClient> = {}
 ): Promise<void> {
   const host = bridgesHost([{ id: 'b-roles001', token: '123456:TEST_TOKEN', config: { roles: asJson(defaultRoles()), ...config } }])
-  const deps = makeMockDeps({ orcaCli })
+  const deps = makeMockDeps({ orcaCli, telegram })
   const { manager, controller, worker } = await mountController(host, {
     telegram: deps.telegram,
     orcaCli: deps.orcaCli,
@@ -6963,4 +6964,47 @@ test('a Member role saved before /tasks gets the permission once; unchecking it 
   } finally {
     await again.worker.deactivate()
   }
+})
+
+test('in a group, /tasks failures never show technical detail, even to a role with errorDetails', async () => {
+  const failing: Partial<OrcaCliRunner> = {
+    async listBotItems() {
+      throw new Error('orca exploded')
+    }
+  }
+  await withRoles({ allowedUserIds: '42', roleAssignments: { '42': 'full' } }, async (controller, deps) => {
+    await within(controller.handleIncomingUpdate(textUpdate(1, 42, '/tasks')), 'private')
+    assert.ok(deps.sentMessages.at(-1)!.text.includes('orca exploded'))
+    await within(controller.handleIncomingUpdate(groupUpdate(2, 42, '/tasks')), 'group command')
+    assert.equal(deps.sentMessages.at(-1)?.text, t('en').tasks.failed)
+    await within(controller.handleIncomingUpdate(buttonUpdate(3, 42, GROUP_ID, 't:l')), 'group button')
+    assert.deepEqual(deps.answeredCallbacks.at(-1), { callbackQueryId: 'cb-3', text: t('en').tasks.failed, showAlert: true })
+    await within(controller.handleIncomingUpdate(buttonUpdate(4, 42, 42, 't:l')), 'private button')
+    assert.ok(deps.answeredCallbacks.at(-1)!.text!.includes('orca exploded'))
+  }, failing)
+})
+
+test('"message is not modified" on a /tasks edit counts as success; a real edit failure is still reported', async () => {
+  let failWith = 'Bad Request: message is not modified: specified new message content and reply markup are exactly the same'
+  await withRoles(
+    { allowedUserIds: '43', roleAssignments: { '43': 'member' } },
+    async (controller, deps, manager) => {
+      deps.taskItems.push({ number: 1, title: 'One', status: 'planned' })
+      await within(controller.handleIncomingUpdate(buttonUpdate(1, 43, 43, 't:l')), 'not modified')
+      assert.equal(deps.answeredCallbacks.at(-1)?.callbackQueryId, 'cb-1')
+      assert.equal(deps.answeredCallbacks.at(-1)?.text, undefined)
+      assert.ok(!manager.getState().logs.some((e) => e.level === 'warn' || e.level === 'error'))
+
+      failWith = 'Bad Request: message to edit not found'
+      await within(controller.handleIncomingUpdate(buttonUpdate(2, 43, 43, 't:l')), 'real failure')
+      assert.deepEqual(deps.answeredCallbacks.at(-1), { callbackQueryId: 'cb-2', text: t('en').tasks.failed, showAlert: true })
+      assert.ok(manager.getState().logs.some((e) => e.level === 'warn'))
+    },
+    {},
+    {
+      async editMessageText() {
+        throw new TelegramApiError(failWith, 400)
+      }
+    }
+  )
 })
