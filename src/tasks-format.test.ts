@@ -484,7 +484,9 @@ const hostile = 'x *b* _i_ ||s|| ==m== `c` [l](tg://user?id=1) ![](http://e/x.pn
 function assertOnlyPlainLeaves(blocks: RichBlock[]): void {
   const json = JSON.stringify(blocks)
   assert.ok(!/"(url|href|data|user_id)"/.test(json))
-  assert.ok(!/"type":"(bold|italic|code|url|mention|text_mention)"/.test(json))
+  assert.ok(!/"type":"(italic|code|url|mention|text_mention)"/.test(json))
+  // `bold` is used for the question only, always around a plain string
+  for (const m of json.matchAll(/"type":"bold","text":(.)/g)) assert.equal(m[1], '"')
   // callback_data only on `buttons` blocks, only with our own t:… strings, never text-derived
   for (const b of blocks) if (b.type === 'buttons') for (const x of b.buttons) assert.ok(!('url' in x) && /^t:[a-z]:/.test(x.callback_data))
 }
@@ -581,9 +583,9 @@ test('detail view: a question comment shows the question, then one option per li
   assert.ok(!view.text.includes('(recommended)'))
   assert.ok(lines.some((x) => x.endsWith('💬 bot: Plain - text')))
   const types = view.rich!.blocks.map((b) => b.type)
-  const list = view.rich!.blocks.find((b) => b.type === 'list')
-  assert.ok(list && list.type === 'list' && list.items.length === 3)
-  assert.ok(types.filter((t) => t === 'table').length === 2)
+  // rich: one unbroken table; a question comment that is not the pending one keeps its options inline in its cell
+  assert.ok(!types.includes('list'))
+  assert.equal(types.filter((t) => t === 'table').length, 1)
   const json = JSON.stringify(view.rich!.blocks)
   assert.ok(!json.includes('(recommended)') && json.includes('Yes, fix, merge and update the plugin ⭐'))
   assert.ok(fitsRichLimits(view.rich!.blocks))
@@ -727,8 +729,8 @@ test('rich detail: options are buttons right under the question, same callbacks,
   assert.deepEqual(callbacksOf(v.rich.blocks), plain.map((b) => b.callback_data))
   assert.equal(plain.length, 2)
   const types = v.rich.blocks.map((b) => b.type)
-  const q = types.indexOf('blockquote')
-  assert.ok(q >= 0 && types[q + 1] === 'buttons' && types[q + 2] === 'buttons', 'buttons directly after the question')
+  const q = v.rich.blocks.findIndex((b) => b.type === 'paragraph' && JSON.stringify(b).includes('"type":"bold"'))
+  assert.ok(q >= 0 && types[q + 1] === 'buttons' && types[q + 2] === 'buttons', 'buttons directly after the bold question')
   assert.ok(!types.includes('list') || !JSON.stringify(v.rich.blocks).includes('"text":"Yes'), 'options not also a bullet list')
   assert.deepEqual(
     v.rich.blocks.filter((b) => b.type === 'buttons').map((b) => b.type === 'buttons' && b.buttons[0].text),
@@ -763,4 +765,87 @@ test('rich confirm: Confirm and Cancel are content buttons with the old callback
   assert.deepEqual(callbacksOf(v.rich.blocks), v.keyboard.inline_keyboard.flat().map((b) => b.callback_data))
   assert.deepEqual(v.rich.keyboard, { inline_keyboard: [] })
   assert.equal(v.keyboard.inline_keyboard.flat().length, 2)
+})
+
+// ---- revision 3: the pending question once, at the end of the activity ----
+
+const ITEM33 = {
+  item: {
+    number: 33, title: 'Test: pick an option', description: 'Throwaway item.', doneMeans: 'Owner picked an option', status: 'needs_you',
+    owner: { botId: 'b1', name: 'Bot' },
+    question: {
+      eventId: 'e381',
+      text: 'Throwaway test. Pick any option.\n\nWhich colour do you like best?\n   - Red\n   - Green (recommended)\n   - Blue',
+      gist: 'Throwaway test. Pick any option.',
+      decisions: [{ question: 'Which colour do you like best?', replies: [{ label: 'Red', recommended: false }, { label: 'Green', recommended: true }, { label: 'Blue', recommended: false }] }]
+    },
+    links: []
+  },
+  events: [
+    { id: 'e380', kind: 'made', actor: { kind: 'bot' }, data: { title: 'T', status: 'planned' }, at: 1000 },
+    { id: 'e381', kind: 'commented', actor: { kind: 'bot' }, data: { text: 'Throwaway test. Pick any option.\n\nWhich colour do you like best?\n   - Red\n   - Green (recommended)\n   - Blue', ask: { context: 'x' } }, at: 2000 },
+    { id: 'e382', kind: 'status', actor: { kind: 'bot' }, data: { from: 'planned', to: 'needs_you' }, at: 2000 }
+  ]
+}
+const view33 = () => {
+  const parsed = parseTaskDetail(ITEM33)!
+  return detailView(parsed.detail, null, { group: 'needs_you', page: 0 }, { redact }, labels)
+}
+const allText = (blocks: RichBlock[]) => JSON.stringify(blocks)
+const count = (hay: string, needle: string) => hay.split(needle).length - 1
+
+test('rich detail with a pending question: one unbroken events table, then the question once, options once (as buttons)', () => {
+  const v = view33()
+  const types = v.rich.blocks.map((b) => b.type)
+  assert.equal(types.filter((t) => t === 'table').length, 1, 'one table')
+  assert.ok(!types.includes('list'), 'no bullet list of options')
+  const t = types.indexOf('table')
+  const h = types.indexOf('heading', 1)
+  assert.ok(h > 0 && h < t, 'activity heading before the table')
+  assert.ok(types.indexOf('blockquote') > t, 'the question comes after the table')
+  const json = allText(v.rich.blocks)
+  assert.equal(count(json, 'Which colour do you like best?'), 1, 'the question once')
+  assert.equal(count(json, 'Throwaway test. Pick any option.'), 2, 'the comment context: its activity row and the question quote (as specified)')
+  for (const o of ['Red', 'Green', 'Blue']) assert.equal(count(json, `"${o}`), 1, `${o} once`)
+  assert.deepEqual(
+    v.rich.blocks.filter((b) => b.type === 'buttons').map((b) => b.type === 'buttons' && b.buttons[0].text),
+    ['Red', 'Green ⭐', 'Blue']
+  )
+  // the bold question is right above its buttons
+  const bi = v.rich.blocks.findIndex((b) => JSON.stringify(b).includes('"type":"bold"'))
+  assert.equal(types[bi + 1], 'buttons')
+  assert.ok(!json.includes('(recommended)'))
+  // bottom: navigation only
+  const bottom = v.rich.keyboard!.inline_keyboard.flat().map((b) => b.callback_data)
+  assert.ok(bottom.every((c) => !c.startsWith('t:a:')))
+})
+
+test('rich detail: the question comment row shows the context only (not the question or options); the table is time ordered', () => {
+  const v = view33()
+  const tbl = v.rich.blocks.find((b) => b.type === 'table') as Extract<RichBlock, { type: 'table' }>
+  const rows = tbl.cells.map((r) => String(r[1].text))
+  assert.equal(rows.length, 3)
+  assert.ok(rows[1].includes('Throwaway test. Pick any option.') && !rows[1].includes('colour') && !rows[1].includes('Red'))
+})
+
+test('plain fallback with a pending question: question and options once each, every action at the bottom', () => {
+  const v = view33()
+  assert.equal(count(v.text, 'Which colour do you like best?'), 1)
+  for (const o of ['Red', 'Green', 'Blue']) assert.equal(count(v.text, `• ${o}`), 1)
+  assert.equal(count(v.text, '(recommended)'), 0)
+  const cbs = v.keyboard.inline_keyboard.flat().map((b) => b.callback_data)
+  assert.deepEqual(cbs.filter((c) => c.startsWith('t:a:')), ['t:a:33:needs_you:0:e381:0:0', 't:a:33:needs_you:0:e381:0:1', 't:a:33:needs_you:0:e381:0:2'])
+})
+
+test('an unparseable question comment, or an answered one, is shown unchanged', () => {
+  const raw = JSON.parse(JSON.stringify(ITEM33))
+  raw.events[1].data.text = 'Free text without options'
+  const v = detailView(parseTaskDetail(raw)!.detail, null, { group: 'needs_you', page: 0 }, { redact }, labels)
+  const tbl = v.rich.blocks.find((b) => b.type === 'table') as Extract<RichBlock, { type: 'table' }>
+  assert.ok(String(tbl.cells[1][1].text).includes('Free text without options'))
+  const answered = JSON.parse(JSON.stringify(ITEM33))
+  answered.item.status = 'in_progress'
+  const va = detailView(parseTaskDetail(answered)!.detail, null, { group: 'needs_you', page: 0 }, { redact }, labels)
+  const t2 = va.rich.blocks.find((b) => b.type === 'table') as Extract<RichBlock, { type: 'table' }>
+  assert.ok(String(t2.cells[1][1].text).includes('Which colour do you like best?'), 'not pending: the row keeps the whole comment')
 })
