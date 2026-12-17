@@ -213,8 +213,8 @@ export function permissionForCallback(data: string, isGroup: boolean): RolePermi
   if (data === 'c:home') return isGroup ? 'homeGroup' : 'homePrivate'
   if (data.startsWith('s:')) return 'sync'
   if (data.startsWith('r:')) return 'run'
-  // Done / Cancel of a task (ask, confirm, force): `t:k:`, `t:z:`, `t:f:`.
-  if (/^t:[kzf]:/.test(data)) return 'taskActions'
+  // Done / Cancel of a task (ask, confirm): `t:k:`, `t:z:`.
+  if (/^t:[kz]:/.test(data)) return 'taskActions'
   if (data.startsWith('t:')) return 'tasks'
   // [Try again] re-sends a message to the Orca bot; [Details] shows a failure's technical cause.
   if (data.startsWith('x:')) return 'chat'

@@ -34,7 +34,7 @@ import {
   GROUP_CLI_STATUS,
   answerMessage,
   actionResultView,
-  blockedActionView,
+  closeMessage,
   checkAnswer,
   confirmActionView,
   isOpenStatus,
@@ -894,8 +894,6 @@ function traceOrcaCli(cli: OrcaCliRunner, tracer: Tracer): OrcaCliRunner {
         () => cli.listBotItems(botName, options),
         (page) => `${page.items.length} item(s)`
       ),
-    closeBotItem: (number, options) =>
-      trace(`orca bot item ${options.op} ${number}${options.force ? ' --force' : ''}`, () => cli.closeBotItem(number, options)),
     showBotItem: (number) =>
       trace(`orca bot item show ${number}`, () => cli.showBotItem(number), (shown) => (shown ? `${shown.detail.events.length} event(s)` : 'no item')),
     sendToBot: (params) =>
@@ -3894,8 +3892,7 @@ export class BridgeRuntime {
   }
 
   // Done / Cancel of an open item. Every tap re-reads the item: the first only asks for confirmation, the second
-  // (and the explicit "anyway") writes. `orca bot item done|cancel` has no --expected-version, so the re-read right
-  // before the write is the guard.
+  // relays the request to the bot (refused first if the item is gone or no longer open).
   private async handleTaskAction(
     token: string,
     cq: TelegramCallbackQuery,
@@ -3920,23 +3917,21 @@ export class BridgeRuntime {
       await this.safeAnswerCallbackQuery(token, cq.id)
       return
     }
-    try {
-      await this.deps.orcaCli.closeBotItem(target.number, { op: target.op, force: target.step === 'force' })
-    } catch (err) {
-      const text = err instanceof Error ? err.message : String(err)
-      // Open work is linked: say so plainly and offer the explicit "anyway" (never when it was already forced).
-      if (target.step === 'confirm' && /\b(PR|pull request|worker|wait(ing)?|linked|open work)\b/i.test(text)) {
-        await this.appendLog('info', 'bridge', `Task ${target.op} #${target.number} refused by Orca (open work linked) in chat ${msg.chat.id}.`)
-        await this.editTasksMessage(token, msg, blockedActionView(shown.detail, target, redact, labels))
-        await this.safeAnswerCallbackQuery(token, cq.id)
-        return
-      }
-      throw err
-    }
-    await this.auditTelegram(cq.from, msg.chat, 'taskAction', 'done', `#${target.number} ${target.op}${target.step === 'force' ? ' (forced)' : ''}`)
-    await this.appendLog('info', 'bridge', `Task #${target.number} ${target.op === 'done' ? 'marked done' : 'canceled'}${target.step === 'force' ? ' (forced)' : ''} from Telegram by ${cq.from.id} in chat ${msg.chat.id}.`)
-    await this.safeAnswerCallbackQuery(token, cq.id, target.op === 'done' ? labels.detail.actions.doneToast : labels.detail.actions.canceledToast)
+    // The CLI writes (done, cancel) only from the bot's own chat, so the plugin cannot close the item itself:
+    // the confirmed request goes to the bot as a chat message, like an answer, and the bot runs the command.
+    await this.auditTelegram(cq.from, msg.chat, 'taskAction', 'done', `#${target.number} ${target.op} (relayed)`)
+    await this.appendLog('info', 'bridge', `Relaying task ${target.op} #${target.number} from ${cq.from.id} in chat ${msg.chat.id} to the Orca bot.`)
+    await this.safeAnswerCallbackQuery(token, cq.id, labels.detail.actions.sentToast)
     await this.editTasksMessage(token, msg, actionResultView(shown.detail, target, redact, labels))
+    // No reply context: /tasks may have been sent as a reply, and that is not part of this request.
+    const text = closeMessage(shown.detail, target.op, redact.redact)
+    const said: TelegramMessage = { ...msg, reply_to_message: undefined, from: cq.from, text }
+    const rerun = (signal: AbortSignal | undefined) => this.processAuthorizedMessage(said, text, null, null, signal, 0)
+    try {
+      await rerun(this.pollAbort?.signal)
+    } catch (err) {
+      await this.messageFailed(err, said, 0, false, rerun)
+    }
   }
 
   private async handleTasksButton(

@@ -339,14 +339,9 @@ const en: Messages = {
         cancelItem: '✖ Cancel item',
         confirmDone: (n, title) => `Mark #${n} ${title} as done?`,
         confirmCancel: (n, title) => `Cancel #${n} ${title}? It will be closed as dropped.`,
-        blocked: (n, title) => `#${n} ${title} has open work linked (an open PR, a live worker or an active wait), so it was not closed. Close it anyway?`,
-        doneAnyway: '✅ Done anyway',
-        cancelAnyway: '✖ Cancel anyway',
-        resultDone: (n, title) => `✅ Marked #${n} ${title} as done.`,
-        resultCanceled: (n, title) => `🚫 Canceled #${n} ${title}.`,
-        notOpen: 'This task is no longer open.',
-        doneToast: 'Marked as done',
-        canceledToast: 'Canceled'
+        sent: (n, title) => `📨 Sent to the bot - it will close the item and the task list will show it as closed. #${n} ${title}`,
+        sentToast: 'Sent to the bot',
+        notOpen: 'This task is no longer open.'
       }
     }
   },
@@ -522,14 +517,9 @@ const ptBR: Messages = {
         cancelItem: '✖ Cancelar tarefa',
         confirmDone: (n, title) => `Marcar #${n} ${title} como concluída?`,
         confirmCancel: (n, title) => `Cancelar #${n} ${title}? Ela será encerrada como descartada.`,
-        blocked: (n, title) => `#${n} ${title} tem trabalho em aberto vinculado (um PR aberto, um worker ativo ou uma espera ativa), então não foi encerrada. Encerrar mesmo assim?`,
-        doneAnyway: '✅ Concluir mesmo assim',
-        cancelAnyway: '✖ Cancelar mesmo assim',
-        resultDone: (n, title) => `✅ #${n} ${title} marcada como concluída.`,
-        resultCanceled: (n, title) => `🚫 #${n} ${title} cancelada.`,
-        notOpen: 'Esta tarefa não está mais aberta.',
-        doneToast: 'Marcada como concluída',
-        canceledToast: 'Cancelada'
+        sent: (n, title) => `📨 Enviado ao bot - ele vai encerrar o item e a lista de tarefas vai mostrá-lo como encerrado. #${n} ${title}`,
+        sentToast: 'Enviado ao bot',
+        notOpen: 'Esta tarefa não está mais aberta.'
       }
     }
   },
@@ -704,14 +694,9 @@ const es: Messages = {
         cancelItem: '✖ Cancelar tarea',
         confirmDone: (n, title) => `¿Marcar #${n} ${title} como completada?`,
         confirmCancel: (n, title) => `¿Cancelar #${n} ${title}? Se cerrará como descartada.`,
-        blocked: (n, title) => `#${n} ${title} tiene trabajo abierto vinculado (un PR abierto, un worker activo o una espera activa), por lo que no se cerró. ¿Cerrarla de todos modos?`,
-        doneAnyway: '✅ Completar de todos modos',
-        cancelAnyway: '✖ Cancelar de todos modos',
-        resultDone: (n, title) => `✅ #${n} ${title} marcada como completada.`,
-        resultCanceled: (n, title) => `🚫 #${n} ${title} cancelada.`,
-        notOpen: 'Esta tarea ya no está abierta.',
-        doneToast: 'Marcada como completada',
-        canceledToast: 'Cancelada'
+        sent: (n, title) => `📨 Enviado al bot: cerrará el elemento y la lista de tareas lo mostrará como cerrado. #${n} ${title}`,
+        sentToast: 'Enviado al bot',
+        notOpen: 'Esta tarea ya no está abierta.'
       }
     }
   },
@@ -885,14 +870,9 @@ const zhCN: Messages = {
         cancelItem: '✖ 取消任务',
         confirmDone: (n, title) => `将 #${n} ${title} 标记为已完成？`,
         confirmCancel: (n, title) => `取消 #${n} ${title}？它将作为已放弃关闭。`,
-        blocked: (n, title) => `#${n} ${title} 还有未结束的关联工作（未关闭的 PR、运行中的 worker 或进行中的等待），所以没有关闭。仍要关闭吗？`,
-        doneAnyway: '✅ 仍然完成',
-        cancelAnyway: '✖ 仍然取消',
-        resultDone: (n, title) => `✅ 已将 #${n} ${title} 标记为完成。`,
-        resultCanceled: (n, title) => `🚫 已取消 #${n} ${title}。`,
-        notOpen: '该任务已不是未完成状态。',
-        doneToast: '已标记为完成',
-        canceledToast: '已取消'
+        sent: (n, title) => `📨 已发送给机器人——它会关闭该事项，任务列表随后会显示为已关闭。#${n} ${title}`,
+        sentToast: '已发送给机器人',
+        notOpen: '该任务已不是未完成状态。'
       }
     }
   },
