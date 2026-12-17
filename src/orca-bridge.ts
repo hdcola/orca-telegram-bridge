@@ -56,6 +56,9 @@ export interface OrcaCliRunner {
   // `orca bot item show <number>`: one task's detail through the whitelist, with the owning bot's id for
   // the caller's owner check (never shown). Null when the answer has no item.
   showBotItem(number: number): Promise<{ detail: TaskDetail; ownerBotId: string; ownerBotName: string } | null>
+  // `orca bot item done|cancel <number>`: closes an open item. `force` closes it even with an open PR, a live worker
+  // or an active wait linked. The texts are fixed (English); nothing from the chat goes into them.
+  closeBotItem(number: number, options: { op: 'done' | 'cancel'; force?: boolean }): Promise<void>
   openPanel(pluginKey: string, panelId: string): Promise<void>
   listPlugins(): Promise<OrcaPluginSummary[]>
   sendToBot(params: {
@@ -473,6 +476,18 @@ export function createOrcaCliRunner(): OrcaCliRunner {
     async showBotItem(number) {
       if (!Number.isSafeInteger(number) || number < 0) throw new Error('Invalid task number')
       return parseTaskDetail(await runOrcaJson<unknown>(['bot', 'item', 'show', String(number), '--json']))
+    },
+    async closeBotItem(number, { op, force }) {
+      if (!Number.isSafeInteger(number) || number < 0) throw new Error('Invalid task number')
+      const args = ['bot', 'item', op, String(number)]
+      if (op === 'done') {
+        args.push('--note', 'Marked done from Telegram')
+        if (force) args.push('--force', '--reason', 'Marked done from Telegram by the owner with open work linked')
+      } else {
+        args.push('--reason', 'Canceled from Telegram by the owner')
+        if (force) args.push('--force')
+      }
+      await runOrcaJson<unknown>([...args, '--json'])
     },
     async listAutomations() {
       const result = await runOrcaJson<{
