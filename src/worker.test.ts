@@ -7289,8 +7289,8 @@ test('rich /tasks: the overview goes out as blocks with the same keyboard, skip_
     // the category buttons are in the content; nothing is left for reply_markup
     assert.equal(sent.replyMarkup, undefined)
     assert.deepEqual(
-      sent.message.blocks.flatMap((b) => (b.type === 'buttons' ? b.buttons.map((x) => [x.text, x.callback_data]) : [])),
-      [['🔴 Needs you (1)', 't:s:needs_you:0'], ['🟡 In progress (1)', 't:s:in_progress:0']]
+      [...JSON.stringify(sent.message.blocks).matchAll(/"text":"([^"]+)","callback_data":"([^"]+)"/g)].map((m) => [m[1], m[2]]),
+      [['🔴 Needs you', 't:s:needs_you:0'], ['🟡 In progress', 't:s:in_progress:0']]
     )
     assert.equal(sent.message.blocks[0].type, 'heading')
 
@@ -7300,10 +7300,11 @@ test('rich /tasks: the overview goes out as blocks with the same keyboard, skip_
     assert.equal(edit.messageId, 901)
     // the task's button sits in the content (same callback as the old numbered button); only Back stays at the bottom
     assert.deepEqual(edit.replyMarkup?.inline_keyboard.flat().map((b) => b.callback_data), ['t:l'])
-    const btn = edit.message.blocks.find((b) => b.type === 'buttons')
-    assert.ok(btn && btn.type === 'buttons')
-    assert.deepEqual(btn.buttons.map((b) => [b.text, b.callback_data, b.style]), [['#1', 't:i:1:needs_you:0', 'link']])
-    // the hostile title is a plain paragraph: no typed block, no url field anywhere
+    const tbl = edit.message.blocks.find((b) => b.type === 'table')
+    assert.ok(tbl && tbl.type === 'table')
+    const first = tbl.cells[0][0].text as { type: string; button: { text: string; callback_data: string; style: string } }
+    assert.deepEqual([first.type, first.button.text, first.button.callback_data, first.button.style], ['button', '#1', 't:i:1:needs_you:0', 'link'])
+    // the hostile title is plain text in the right cell: no typed block, no url field anywhere
     assert.ok(richBlocksText(edit.message.blocks).includes('Decide *pricing* @everyone [x](tg://user?id=1) <tg-button'))
     assert.ok(!/"(url|href)"/.test(JSON.stringify(edit.message.blocks)))
   })
