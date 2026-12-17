@@ -7436,7 +7436,7 @@ test('task actions: the item title cannot forge the relayed text (single line, n
   })
 })
 
-test('task actions: an already closed item is refused before anything is sent; other failures of the relay do not claim success', async () => {
+test('task actions: an already closed item is refused before anything is sent; an old force button (t:f) is no longer an action', async () => {
   await withRoles({ allowedUserIds: '42', roleAssignments: { '42': 'full' } }, async (controller, deps) => {
     deps.taskShows.set(7, showOf(7, { botId: 'bot-1', name: 'Assistant' }, { status: 'done' }))
     await within(controller.handleIncomingUpdate(buttonUpdate(1, 42, 42, 't:z:7:planned:0:d')), 'closed')
@@ -7449,7 +7449,7 @@ test('task actions: an already closed item is refused before anything is sent; o
   })
 })
 
-test('task actions: a gone item or one that closed meanwhile is refused with a message; the CLI is not called', async () => {
+test('task actions: a gone item or one that closed meanwhile is refused with a message; nothing is sent', async () => {
   await withRoles({ allowedUserIds: '42', roleAssignments: { '42': 'full' } }, async (controller, deps) => {
     await within(controller.handleIncomingUpdate(buttonUpdate(1, 42, 42, 't:z:404:planned:0:d')), 'gone')
     assert.equal(deps.sentToBots.length, 0)

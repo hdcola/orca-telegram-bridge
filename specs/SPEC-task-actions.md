@@ -23,7 +23,7 @@ The item JSON has `snoozedUntil`, but no command writes it (`bot item` has only 
 ## Permission
 - New role permission **`taskActions`** (panel label `/tasks: close items (Done, Cancel)` in four languages). **Owner decision (2026-12-16): on by default for Full access and Member** (Members can use it too); **never for Stranger** (`STRANGER_FORBIDDEN`). The owner can still untick it per role in the panel.
 - **Migration** (the pattern of the `tasks` permission): Full access always keeps every permission (`normalizeRoles`); a **Member saved before this version gets `taskActions` once** (storage flag `migration.taskActionsPermission`, set on a fresh install too, so a later untick by the owner stays); a fresh install already has it in the default Member role.
-- `permissionForCallback`: `t:k:…`, `t:z:…`, `t:f:…` need `taskActions` (the generic `t:` still needs `tasks`). A role without it gets the normal refusal line and an audit `refused`, and the CLI is never called.
+- `permissionForCallback`: `t:k:…`, `t:z:…` need `taskActions` (the generic `t:` still needs `tasks`). A role without it gets the normal refusal line and an audit `refused`, and nothing is sent to the bot.
 - The detail view shows the Done/Cancel buttons only to a role that has `taskActions` (and for open items).
 
 ## Callbacks (stateless, ≤ 64 bytes)
