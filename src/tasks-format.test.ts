@@ -281,7 +281,7 @@ test('detail view: summary, options, events chat-style with no ids; same text fo
   const lines = view.text.split('\n')
   assert.equal(lines[0], '#27 Build /tasks')
   assert.equal(lines[1], '🔴 Needs you')
-  for (const part of ['🎯 Spec and tests', '📄 The description', '🔗 Fix the review findings — completed (claude)', '❓ Review done.', '   Merge it?', '   • Yes, merge ⭐', '   • Not yet', 'Activity 1-6 of 6']) {
+  for (const part of ['🎯 Spec and tests', '📄 The description', '🔗 Fix the review findings — completed (claude)', '❓ Review done.', '   Merge it?', '   1. Yes, merge ⭐', '   2. Not yet', 'Activity 1-6 of 6']) {
     assert.ok(lines.includes(part), part)
   }
   const when = (n: number) => formatEventTime(at(n))
@@ -669,7 +669,8 @@ const answerable = (extra: Record<string, unknown> = {}) =>
     question: { eventId: 'e2', text: 'Pick one', decisions: [{ question: 'Which?', replies: [{ label: 'Yes', recommended: true }, { label: 'No' }] }] },
     ...extra
   }).detail
-const callbacksOf = (blocks: RichBlock[]) => blocks.flatMap((b) => (b.type === 'buttons' ? b.buttons.map((x) => x.callback_data) : []))
+// every callback_data anywhere in the blocks (content buttons, buttons in table cells), in order
+const callbacksOf = (blocks: RichBlock[]) => [...JSON.stringify(blocks).matchAll(/"callback_data":"([^"]+)"/g)].map((m) => m[1])
 const where = { group: 'needs_you' as const, page: 0 }
 
 test('buttonRows splits into blocks of at most 8, keeps order and alignment', () => {
@@ -723,39 +724,58 @@ test('rich group list: fallback (plain text + keyboard) still offers every task 
   assert.deepEqual(callbacksOf(g.rich.blocks), ['t:i:3:planned:0'])
 })
 
-test('rich detail: options are buttons right under the question, same callbacks, not repeated at the bottom or as a list', () => {
+const lastQuote = (v: { rich: { blocks: RichBlock[] } }) => v.rich.blocks.filter((b) => b.type === 'blockquote').at(-1) as Extract<RichBlock, { type: 'blockquote' }>
+
+test('rich detail, buttons in table cells: the box at the end has the lines, the bold question and a table (number | button); same callbacks; bottom is navigation', () => {
   const v = detailView(answerable(), null, where, { redact }, labels)
   const plain = v.keyboard.inline_keyboard.flat().filter((b) => b.callback_data.startsWith('t:a:'))
-  assert.deepEqual(callbacksOf(v.rich.blocks), plain.map((b) => b.callback_data))
   assert.equal(plain.length, 2)
-  const types = v.rich.blocks.map((b) => b.type)
-  const q = v.rich.blocks.findIndex((b) => b.type === 'paragraph' && JSON.stringify(b).includes('"type":"bold"'))
-  assert.ok(q >= 0 && types[q + 1] === 'buttons' && types[q + 2] === 'buttons', 'buttons directly after the bold question')
-  assert.ok(!types.includes('list') || !JSON.stringify(v.rich.blocks).includes('"text":"Yes'), 'options not also a bullet list')
+  assert.deepEqual(callbacksOf(v.rich.blocks), plain.map((b) => b.callback_data))
+  assert.equal(v.rich.blocks.at(-1)!.type, 'blockquote', 'the box is last')
+  const box = lastQuote(v)
+  assert.ok(box.blocks.some((b) => b.type === 'paragraph' && String(b.text).includes('Needs you')), 'status line in the box')
+  assert.ok(box.blocks.some((b) => JSON.stringify(b).includes('"type":"bold"')), 'bold question')
+  const opts = box.blocks.find((b) => b.type === 'table') as Extract<RichBlock, { type: 'table' }>
+  assert.deepEqual(opts.cells.map((r) => r[0].text), ['1', '2'])
   assert.deepEqual(
-    v.rich.blocks.filter((b) => b.type === 'buttons').map((b) => b.type === 'buttons' && b.buttons[0].text),
+    opts.cells.map((r) => (r[1].text as { button: RichButton }).button.text),
     ['Yes ⭐', 'No']
   )
+  assert.ok(opts.cells.every((r) => (r[1].text as { type: string; button: RichButton }).type === 'button' && (r[1].text as { button: RichButton }).button.style === 'link'))
   const bottom = v.rich.keyboard!.inline_keyboard.flat().map((b) => b.callback_data)
   assert.ok(bottom.every((c) => !c.startsWith('t:a:')), 'no answer duplicated in reply_markup')
   assert.ok(bottom.some((c) => c.startsWith('t:i:')) && bottom.includes('t:s:needs_you:0'), 'Refresh and Back stay')
-  // fallback keeps every answer at the bottom
-  assert.equal(plain.length, 2)
+  assert.ok(fitsRichLimits(v.rich.blocks))
 })
 
-test('rich detail: several decisions are numbered, each under its own question; a question that cannot be answered has no buttons', () => {
+test('rich detail, fallback layout (optionsInTable off): numbered list in the box, numbered buttons "1 · Yes ⭐" directly under it', () => {
+  const v = detailView(answerable(), null, where, { redact, optionsInTable: false }, labels)
+  const types = v.rich.blocks.map((b) => b.type)
+  assert.deepEqual(types.slice(-3), ['blockquote', 'buttons', 'buttons'])
+  const box = lastQuote(v)
+  assert.ok(box.blocks.some((b) => b.type === 'paragraph' && b.text === '1. Yes ⭐'))
+  assert.ok(box.blocks.some((b) => b.type === 'paragraph' && b.text === '2. No'))
+  assert.ok(!JSON.stringify(box).includes('callback_data'))
+  assert.deepEqual(
+    v.rich.blocks.filter((b) => b.type === 'buttons').map((b) => b.type === 'buttons' && b.buttons[0].text),
+    ['1 · Yes ⭐', '2 · No']
+  )
+  assert.deepEqual(callbacksOf(v.rich.blocks), v.keyboard.inline_keyboard.flat().filter((b) => b.callback_data.startsWith('t:a:')).map((b) => b.callback_data))
+})
+
+test('rich detail: several decisions each get their bold question and numbering; a question that cannot be answered has no buttons', () => {
   const two = answerable({
     question: { eventId: 'e2', text: 'Q', decisions: [{ question: 'A?', replies: [{ label: 'x' }] }, { question: 'B?', replies: [{ label: 'y' }, { label: 'z' }] }] }
   })
   const v = detailView(two, null, where, { redact }, labels)
   assert.deepEqual(callbacksOf(v.rich.blocks), ['t:a:27:needs_you:0:e2:0:0', 't:a:27:needs_you:0:e2:1:0', 't:a:27:needs_you:0:e2:1:1'])
-  assert.deepEqual(
-    v.rich.blocks.filter((b) => b.type === 'buttons').map((b) => b.type === 'buttons' && b.buttons[0].text),
-    ['1. x', '2. y', '2. z']
-  )
+  const box = lastQuote(v)
+  assert.equal(box.blocks.filter((b) => JSON.stringify(b).includes('"type":"bold"')).length, 2)
+  const tables = box.blocks.filter((b) => b.type === 'table') as Extract<RichBlock, { type: 'table' }>[]
+  assert.deepEqual(tables.map((t) => t.cells.map((r) => r[0].text)), [['1'], ['1', '2']])
   const none = detailView(answerable({ status: 'in_progress' }), null, where, { redact }, labels)
   assert.deepEqual(callbacksOf(none.rich.blocks), [])
-  assert.ok(JSON.stringify(none.rich.blocks).includes('Yes'), 'options still listed as text')
+  assert.ok(JSON.stringify(none.rich.blocks).includes('1. Yes'), 'options still listed as numbered text')
 })
 
 test('rich confirm: Confirm and Cancel are content buttons with the old callbacks, nothing at the bottom; the fallback keeps them at the bottom', () => {
@@ -794,30 +814,51 @@ const view33 = () => {
 const allText = (blocks: RichBlock[]) => JSON.stringify(blocks)
 const count = (hay: string, needle: string) => hay.split(needle).length - 1
 
-test('rich detail with a pending question: one unbroken events table, then the question once, options once (as buttons)', () => {
+test('rich detail with a pending question: title, Activity + ONE table, then ONE box with lines, the question once and the options once (buttons in cells)', () => {
   const v = view33()
   const types = v.rich.blocks.map((b) => b.type)
-  assert.equal(types.filter((t) => t === 'table').length, 1, 'one table')
-  assert.ok(!types.includes('list'), 'no bullet list of options')
-  const t = types.indexOf('table')
-  const h = types.indexOf('heading', 1)
-  assert.ok(h > 0 && h < t, 'activity heading before the table')
-  assert.ok(types.indexOf('blockquote') > t, 'the question comes after the table')
+  assert.deepEqual(types.slice(0, 2), ['heading', 'heading'], 'only the title and the Activity heading at the top')
+  assert.equal(types[2], 'table')
+  assert.deepEqual(types.slice(3), ['blockquote'], 'then the box, nothing after it')
+  assert.ok(!types.includes('list'), 'no bullet list')
+  const box = v.rich.blocks[3] as Extract<RichBlock, { type: 'blockquote' }>
+  const boxText = JSON.stringify(box)
+  // status, done means and description are in the box (not at the top)
+  for (const part of ['Needs you', 'Owner picked an option', 'Throwaway item.']) {
+    if (part !== 'Needs you') assert.equal(count(JSON.stringify(v.rich.blocks.slice(0, 3)), part), 0, `${part} not at the top`)
+    assert.equal(count(boxText, part), 1, `${part} once in the box`)
+  }
   const json = allText(v.rich.blocks)
   assert.equal(count(json, 'Which colour do you like best?'), 1, 'the question once')
-  assert.equal(count(json, 'Throwaway test. Pick any option.'), 2, 'the comment context: its activity row and the question quote (as specified)')
-  for (const o of ['Red', 'Green', 'Blue']) assert.equal(count(json, `"${o}`), 1, `${o} once`)
-  assert.deepEqual(
-    v.rich.blocks.filter((b) => b.type === 'buttons').map((b) => b.type === 'buttons' && b.buttons[0].text),
-    ['Red', 'Green ⭐', 'Blue']
-  )
-  // the bold question is right above its buttons
-  const bi = v.rich.blocks.findIndex((b) => JSON.stringify(b).includes('"type":"bold"'))
-  assert.equal(types[bi + 1], 'buttons')
+  assert.equal(count(json, 'Throwaway test. Pick any option.'), 1, 'the comment context once (its table row; not repeated in the box)')
+  for (const o of ['Red', 'Green', 'Blue']) assert.equal(count(json, `"text":"${o}`), 1, `${o} once`)
+  const opts = box.blocks.find((b) => b.type === 'table') as Extract<RichBlock, { type: 'table' }>
+  assert.deepEqual(opts.cells.map((r) => [r[0].text, (r[1].text as { button: RichButton }).button.text]), [['1', 'Red'], ['2', 'Green ⭐'], ['3', 'Blue']])
   assert.ok(!json.includes('(recommended)'))
-  // bottom: navigation only
   const bottom = v.rich.keyboard!.inline_keyboard.flat().map((b) => b.callback_data)
   assert.ok(bottom.every((c) => !c.startsWith('t:a:')))
+})
+
+test('rich detail without a pending question: the same box at the end (status, done means, description), no question parts', () => {
+  const raw = JSON.parse(JSON.stringify(ITEM33))
+  raw.item.status = 'in_progress'
+  delete raw.item.question
+  const v = detailView(parseTaskDetail(raw)!.detail, null, { group: 'in_progress', page: 0 }, { redact }, labels)
+  const types = v.rich.blocks.map((b) => b.type)
+  assert.deepEqual(types.slice(-1), ['blockquote'])
+  const boxText = JSON.stringify(v.rich.blocks.at(-1))
+  assert.ok(boxText.includes('Owner picked an option') && boxText.includes('Throwaway item.') && boxText.includes('In progress'))
+  assert.ok(!JSON.stringify(v.rich.blocks.slice(0, 3)).includes('Owner picked an option'))
+  assert.ok(!boxText.includes('callback_data') && !boxText.includes('bold'))
+})
+
+test('rich detail: when the pending comment row is outside the window, the comment context goes into the box', () => {
+  const raw = JSON.parse(JSON.stringify(ITEM33))
+  for (let i = 0; i < 12; i++) raw.events.push({ id: `x${i}`, kind: 'commented', actor: { kind: 'owner' }, data: { text: `Later ${i}` }, at: 5000 + i })
+  const v = detailView(parseTaskDetail(raw)!.detail, null, { group: 'needs_you', page: 0 }, { redact }, labels)
+  const json = allText(v.rich.blocks)
+  assert.equal(count(json, 'Throwaway test. Pick any option.'), 1, 'only in the box')
+  assert.ok(JSON.stringify(v.rich.blocks.at(-1)).includes('Throwaway test. Pick any option.'))
 })
 
 test('rich detail: the question comment row shows the context only (not the question or options); the table is time ordered', () => {
@@ -831,7 +872,7 @@ test('rich detail: the question comment row shows the context only (not the ques
 test('plain fallback with a pending question: question and options once each, every action at the bottom', () => {
   const v = view33()
   assert.equal(count(v.text, 'Which colour do you like best?'), 1)
-  for (const o of ['Red', 'Green', 'Blue']) assert.equal(count(v.text, `• ${o}`), 1)
+  for (const [i, o] of ['Red', 'Green', 'Blue'].entries()) assert.equal(count(v.text, `${i + 1}. ${o}`), 1)
   assert.equal(count(v.text, '(recommended)'), 0)
   const cbs = v.keyboard.inline_keyboard.flat().map((b) => b.callback_data)
   assert.deepEqual(cbs.filter((c) => c.startsWith('t:a:')), ['t:a:33:needs_you:0:e381:0:0', 't:a:33:needs_you:0:e381:0:1', 't:a:33:needs_you:0:e381:0:2'])
