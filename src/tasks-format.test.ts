@@ -3,7 +3,7 @@ import {
   parseAskComment,
   tasksActionData,
   confirmActionView,
-  blockedActionView,
+  closeMessage,
   actionResultView,
   isOpenStatus,
   detailView,
@@ -66,14 +66,9 @@ const labels: TasksLabels = {
       cancelItem: 'Cancel item',
       confirmDone: (n, t) => `Done #${n} ${t}?`,
       confirmCancel: (n, t) => `Cancel #${n} ${t}?`,
-      blocked: (n, t) => `#${n} ${t} has open work`,
-      doneAnyway: 'Done anyway',
-      cancelAnyway: 'Cancel anyway',
-      resultDone: (n, t) => `Done #${n} ${t}`,
-      resultCanceled: (n, t) => `Canceled #${n} ${t}`,
-      notOpen: 'Not open',
-      doneToast: 'Done!',
-      canceledToast: 'Canceled!'
+      sent: (n, t) => `Sent to the bot #${n} ${t}`,
+      sentToast: 'Sent!',
+      notOpen: 'Not open'
     }
   }
 }
@@ -938,9 +933,8 @@ test('an unparseable question comment, or an answered one, is shown unchanged', 
 test('action callbacks: format, parse, byte limit; unknown group or op is null', () => {
   assert.equal(tasksActionData('ask', 'done', 7, 'planned', 2), 't:k:7:planned:2:d')
   assert.equal(tasksActionData('confirm', 'cancel', 7, 'planned', 2), 't:z:7:planned:2:c')
-  assert.equal(tasksActionData('force', 'done', 7, 'planned', 2), 't:f:7:planned:2:d')
+  assert.equal(parseTasksCallback('t:f:7:planned:2:d'), null, 'the force step is gone')
   assert.deepEqual(parseTasksCallback('t:z:7:planned:2:c'), { kind: 'action', step: 'confirm', op: 'cancel', number: 7, group: 'planned', page: 2 })
-  assert.deepEqual(parseTasksCallback('t:f:7:planned:2:d'), { kind: 'action', step: 'force', op: 'done', number: 7, group: 'planned', page: 2 })
   assert.equal(parseTasksCallback('t:k:7:nope:2:d'), null)
   assert.equal(parseTasksCallback('t:k:7:planned:2:x'), null)
   assert.ok(Buffer.byteLength(tasksActionData('confirm', 'done', 999999999, 'in_progress', 9999)) <= 64)
@@ -967,7 +961,7 @@ test('detail: Done / Cancel only with the flag and for an open item; plain at th
   assert.ok(callbacksOf(closed.rich.blocks).every((c) => !c.startsWith('t:k:')))
 })
 
-test('confirm / blocked / result views name the item (redacted, clipped), keep callbacks, plain and rich agree', () => {
+test('confirm / result views / relayed text name the item (redacted, clipped), keep callbacks, plain and rich agree', () => {
   const secretRedact = (t: string) => t.replace(/SECRET\w*/g, '***')
   const detail = detailOf([], { status: 'planned', title: `${'T'.repeat(200)} SECRETXYZ` }).detail
   const target = { kind: 'action' as const, step: 'ask' as const, op: 'cancel' as const, number: 27, group: 'planned' as const, page: 1 }
@@ -976,9 +970,10 @@ test('confirm / blocked / result views name the item (redacted, clipped), keep c
   assert.deepEqual(c.keyboard.inline_keyboard.flat().map((b) => b.callback_data), ['t:z:27:planned:1:c', 't:i:27:planned:1'])
   assert.deepEqual(callbacksOf(c.rich.blocks), c.keyboard.inline_keyboard.flat().map((b) => b.callback_data))
   assert.deepEqual(c.rich.keyboard, { inline_keyboard: [] })
-  const b = blockedActionView(detail, { ...target, step: 'confirm', op: 'done' }, { redact: secretRedact }, labels)
-  assert.deepEqual(b.keyboard.inline_keyboard.flat().map((x) => x.callback_data), ['t:f:27:planned:1:d', 't:i:27:planned:1'])
-  assert.deepEqual(callbacksOf(b.rich.blocks), b.keyboard.inline_keyboard.flat().map((x) => x.callback_data))
   const r = actionResultView(detail, { ...target, step: 'confirm' }, { redact }, labels)
   assert.deepEqual(r.keyboard.inline_keyboard, [[{ text: labels.back, callback_data: 't:s:planned:1' }]])
+  assert.ok(r.text.includes('Sent to the bot') && r.text.includes('#27'))
+  const m = closeMessage({ ...detail, title: 'a)\nb `c` [d](e) SECRETXYZ' }, 'cancel', secretRedact)
+  assert.equal(m, 'Owner confirmed in Telegram: cancel item #27 (a b c d e). Reason: canceled from Telegram by the owner.')
+  assert.ok(closeMessage(detail, 'done', secretRedact).includes('as done. If the CLI refuses because of linked open work, tell me and do not force.'))
 })

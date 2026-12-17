@@ -110,8 +110,8 @@ export type TasksCallback =
   | { kind: 'detail'; number: number; group: TaskGroup; page: number; anchor: string | null }
   | { kind: 'noop' }
   // Answer a question's option: 'ask' shows the confirmation, 'confirm' sends it.
-  // Done / Cancel of an open item: 'ask' shows the confirmation, 'confirm' writes, 'force' writes with --force.
-  | { kind: 'action'; step: 'ask' | 'confirm' | 'force'; op: 'done' | 'cancel'; number: number; group: TaskGroup; page: number }
+  // Done / Cancel of an open item: 'ask' shows the confirmation, 'confirm' relays the request to the bot.
+  | { kind: 'action'; step: 'ask' | 'confirm'; op: 'done' | 'cancel'; number: number; group: TaskGroup; page: number }
   | { kind: 'answer'; step: 'ask' | 'confirm'; number: number; group: TaskGroup; page: number; eventId: string; decision: number; option: number }
 
 export const tasksOverviewData = 't:l'
@@ -120,8 +120,8 @@ export const tasksGroupData = (group: TaskGroup, page: number) => `t:s:${group}:
 export const tasksDetailData = (number: number, group: TaskGroup, page: number, anchor: string | null) =>
   anchor ? `t:e:${number}:${group}:${page}:${anchor}` : `t:i:${number}:${group}:${page}`
 
-export const tasksActionData = (step: 'ask' | 'confirm' | 'force', op: 'done' | 'cancel', number: number, group: TaskGroup, page: number) =>
-  `t:${step === 'ask' ? 'k' : step === 'confirm' ? 'z' : 'f'}:${number}:${group}:${page}:${op === 'done' ? 'd' : 'c'}`
+export const tasksActionData = (step: 'ask' | 'confirm', op: 'done' | 'cancel', number: number, group: TaskGroup, page: number) =>
+  `t:${step === 'ask' ? 'k' : 'z'}:${number}:${group}:${page}:${op === 'done' ? 'd' : 'c'}`
 
 /** An item the actions apply to: planned, in progress, waiting or waiting on the owner. Closed and unknown statuses are not. */
 export function isOpenStatus(status: string): boolean {
@@ -144,9 +144,9 @@ export function parseTasksCallback(data: string): TasksCallback | null {
   if (data === tasksNoopData) return { kind: 'noop' }
   const m = /^t:s:([a-z_]+):(\d{1,4})$/.exec(data)
   if (m && (TASK_GROUPS as readonly string[]).includes(m[1])) return { kind: 'group', group: m[1] as TaskGroup, page: Number(m[2]) }
-  const k = /^t:([kzf]):(\d{1,9}):([a-z_]+):(\d{1,4}):([dc])$/.exec(data)
+  const k = /^t:([kz]):(\d{1,9}):([a-z_]+):(\d{1,4}):([dc])$/.exec(data)
   if (k && (TASK_GROUPS as readonly string[]).includes(k[3])) {
-    return { kind: 'action', step: k[1] === 'k' ? 'ask' : k[1] === 'z' ? 'confirm' : 'force', op: k[5] === 'd' ? 'done' : 'cancel', number: Number(k[2]), group: k[3] as TaskGroup, page: Number(k[4]) }
+    return { kind: 'action', step: k[1] === 'k' ? 'ask' : 'confirm', op: k[5] === 'd' ? 'done' : 'cancel', number: Number(k[2]), group: k[3] as TaskGroup, page: Number(k[4]) }
   }
   const a = /^t:([ay]):(\d{1,9}):([a-z_]+):(\d{1,4}):([A-Za-z0-9_-]{1,12}):(\d{1,2}):(\d{1,2})$/.exec(data)
   if (a && (TASK_GROUPS as readonly string[]).includes(a[3])) {
@@ -203,14 +203,10 @@ export type ActionLabels = {
   cancelItem: string
   confirmDone: (number: number, title: string) => string
   confirmCancel: (number: number, title: string) => string
-  blocked: (number: number, title: string) => string
-  doneAnyway: string
-  cancelAnyway: string
-  resultDone: (number: number, title: string) => string
-  resultCanceled: (number: number, title: string) => string
+  // After Confirm: the request went to the bot; nothing is claimed as closed yet.
+  sent: (number: number, title: string) => string
+  sentToast: string
   notOpen: string
-  doneToast: string
-  canceledToast: string
 }
 
 export type Keyboard = { inline_keyboard: { text: string; callback_data: string }[][] }
@@ -875,6 +871,22 @@ export function answerMessage(detail: TaskDetail, option: string, prompt: string
   return `Answer to the question on item #${detail.number} (${one(detail.title, 100)})${about}: ${option.replace(/\s+/g, ' ').trim()}. Please record it on the item.`
 }
 
+/** A title as one line of plain words for the relayed message: no line breaks, markup or quoting characters. */
+function plainTitle(title: string, max: number): string {
+  return clip(title.replace(/[\p{C}\p{Z}]+/gu, ' ').replace(/[\\`*_~|<>()[\]{}"'#@]/g, ' ').replace(/\s+/g, ' ').trim(), max)
+}
+
+/**
+ * The message the Orca bot receives for a confirmed Done / Cancel. Fixed English text; only the number and the
+ * redacted, clipped, markup-free title vary. The CLI writes only from the bot's own chat, so the bot runs the command.
+ */
+export function closeMessage(detail: TaskDetail, op: 'done' | 'cancel', redact: (text: string) => string): string {
+  const title = plainTitle(redact(detail.title), 80)
+  return op === 'done'
+    ? `Owner confirmed in Telegram: mark item #${detail.number} (${title}) as done. If the CLI refuses because of linked open work, tell me and do not force.`
+    : `Owner confirmed in Telegram: cancel item #${detail.number} (${title}). Reason: canceled from Telegram by the owner.`
+}
+
 export function confirmView(
   detail: TaskDetail,
   option: string,
@@ -936,24 +948,11 @@ export function confirmActionView(detail: TaskDetail, target: ActionTarget, opts
   }
 }
 
-/** The CLI refused because open work is linked: say so plainly and offer the explicit "anyway". */
-export function blockedActionView(detail: TaskDetail, target: ActionTarget, opts: { redact: (text: string) => string }, labels: TasksLabels): TasksView & { keyboard: Keyboard } {
-  const a = labels.detail.actions
-  const text = a.blocked(detail.number, clip(opts.redact(detail.title), 120))
-  const anyway: RichButton = { text: target.op === 'done' ? a.doneAnyway : a.cancelAnyway, callback_data: tasksActionData('force', target.op, target.number, target.group, target.page), style: 'danger' }
-  const back: RichButton = { text: labels.back, callback_data: tasksDetailData(target.number, target.group, target.page, null) }
-  return {
-    text,
-    rich: { blocks: [...paragraphs(text), ...buttonRows([anyway, back])], keyboard: { inline_keyboard: [] } },
-    keyboard: { inline_keyboard: [[{ text: anyway.text, callback_data: anyway.callback_data }, { text: back.text, callback_data: back.callback_data }]] }
-  }
-}
-
-/** After a successful write: a short result and Back (the list is re-read when Back is tapped). */
+/** After Confirm: says the request was sent to the bot (not that the item is closed), with Back (the list is re-read on tap). */
 export function actionResultView(detail: TaskDetail, target: ActionTarget, opts: { redact: (text: string) => string }, labels: TasksLabels): TasksView & { keyboard: Keyboard } {
   const a = labels.detail.actions
   const title = clip(opts.redact(detail.title), 120)
-  const text = target.op === 'done' ? a.resultDone(detail.number, title) : a.resultCanceled(detail.number, title)
+  const text = a.sent(detail.number, title)
   const back = { text: labels.back, callback_data: tasksGroupData(target.group, target.page) }
   return { text, rich: { blocks: paragraphs(text) }, keyboard: { inline_keyboard: [[back]] } }
 }
