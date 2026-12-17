@@ -2,7 +2,7 @@
 // limits check. User-controlled text goes into a block only as a plain string `RichText`, which is text
 // by construction: no markdown/HTML syntax is ever parsed from it, so nothing needs escaping.
 
-export type RichText = string | RichText[] | { type: 'bold' | 'italic' | 'code'; text: RichText }
+export type RichText = string | RichText[] | { type: 'bold' | 'italic' | 'code'; text: RichText } | { type: 'button'; button: RichButton }
 export type RichTableCell = { text?: RichText; is_header?: true; align?: 'left' | 'center' | 'right' }
 export type RichListItem = { blocks: RichBlock[] }
 export type RichBlock =
@@ -62,6 +62,7 @@ function textLength(t: RichText | undefined): number {
   if (t === undefined) return 0
   if (typeof t === 'string') return [...t].length
   if (Array.isArray(t)) return t.reduce((n, x) => n + textLength(x), 0)
+  if (t.type === 'button') return textLength(t.button.text)
   return textLength(t.text)
 }
 
@@ -69,6 +70,7 @@ function textLength(t: RichText | undefined): number {
 function textDepth(t: RichText | undefined): number {
   if (t === undefined || typeof t === 'string') return 0
   if (Array.isArray(t)) return t.reduce((n, x) => Math.max(n, textDepth(x)), 0)
+  if (t.type === 'button') return 1
   return 1 + textDepth(t.text)
 }
 
