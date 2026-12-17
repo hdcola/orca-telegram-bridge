@@ -293,6 +293,30 @@ The plugin tells the Orca bot about this in every message, takes those lines out
 
 Even when restricted, the Orca bot reads files with your rights, and an allowed person can ask it for one. The plugin always refuses files in credential folders (`.ssh`, `.gnupg`, `.aws`, `.azure`, `.kube`, `.docker`, `.config/gcloud`) and `.env` files, even through a shortcut or link, and sends only the image and document types above. Allow only people you trust if the bot can see private documents.
 
+## Tasks
+
+`/tasks` (aliases `/items`, `/todo`) shows the tasks of the Orca bot this chat is bound to. It works the same in private chats and in groups.
+
+- **Categories.** One message with a button per category and its count: Needs you, In progress, Waiting, Planned, Closed.
+- **List.** Tap a category: its tasks, 5 per page, with `‹` `›` to page and Back. Tap a task's `#N` button to open it.
+- **Detail.** The task's activity timeline (comments, status changes, edits, and when each linked worker started and finished, with its one-line result), `‹ older` / `newer ›`, Refresh and Back.
+- **Answer a question.** If the task has a pending question with options, tap an option and confirm. The bridge checks the question is still the same and tells the Orca bot in the chat to record it.
+- **Done and Cancel.** Open tasks have both buttons. Each asks for confirmation first; a task with an open PR, a live worker or an active wait says so and offers "anyway".
+
+<p align="center">
+  <img src="docs/images/tasks-categories.png" alt="/tasks: the categories with their counts" width="260">
+  <img src="docs/images/tasks-list.png" alt="/tasks: a category's task list with a #N button per task" width="260">
+  <img src="docs/images/tasks-detail.png" alt="A task's detail: activity table, the pending question with option buttons, Done and Cancel" width="260">
+</p>
+
+The screenshots show the English UI; the bot replies in each chat's language.
+
+**Who can use it.** Roles with the **/tasks** permission: Full access and Member have it by default, Stranger never does. **Done** and **Cancel** need the separate **/tasks: close items (Done, Cancel)** permission (same defaults). Set both in the Setup tab → the bridge's **Edit** → **Roles**. In a group, everyone who can use the bot there with that role sees the task titles, so untick **/tasks** for a role or group that must not.
+
+**How it is sent.** The screens use Telegram rich messages (`sendRichMessage` / `editMessageText` with `rich_message`, Bot API 10.3+): real tables, up to 32768 characters. If Telegram does not accept one, the same screen goes out as a plain message with the buttons at the bottom, and the log says so once. Internal ids are never shown, and secrets are redacted.
+
+**Limits.** Snooze is not available: the Orca CLI has no command for it. More in `specs/SPEC-tasks.md`, `SPEC-task-detail.md`, `SPEC-task-actions.md`, `SPEC-rich-message.md` and `SPEC-rich-buttons.md`.
+
 ## Long answers and errors
 
 - **Working line**: when the Orca bot takes more than 20 seconds, the chat gets one "⏳ Working… 20s" message that counts up (edited, not repeated). It is removed as soon as the answer, or nothing (`NO_REPLY`), comes back. Group lines that did not call the bot never get one.
