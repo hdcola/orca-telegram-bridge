@@ -302,7 +302,7 @@ Mesmo quando restrito, o bot do Orca lê os arquivos com os seus direitos, e uma
 - **Lista.** Toque numa categoria: as tarefas, 5 por página, com `‹` `›` para paginar e Voltar. Toque no botão `#N` de uma tarefa para abri-la.
 - **Detalhe.** A linha do tempo da tarefa (comentários, mudanças de status, edições, e quando cada worker vinculado começou e terminou, com seu resultado em uma linha), `‹ anteriores` / `recentes ›`, Atualizar e Voltar.
 - **Responder uma pergunta.** Se a tarefa tem uma pergunta pendente com opções, toque numa opção e confirme. A ponte verifica que a pergunta ainda é a mesma e avisa o bot do Orca no chat para registrá-la.
-- **Done e Cancel.** As tarefas abertas têm os dois botões. Cada um pede confirmação antes; uma tarefa com PR aberto, worker ativo ou espera ativa avisa e oferece "mesmo assim".
+- **Done e Cancel.** As tarefas abertas têm os dois botões. Cada um pede confirmação no Telegram antes; depois de confirmar, a ponte avisa o bot do Orca no chat e o bot encerra a tarefa por conta própria, então não é instantâneo: a tela diz "Enviado ao bot" e a lista mostra a tarefa como encerrada quando o bot já fez isso. Se o bot não puder encerrá-la (por exemplo, há um PR aberto, um worker ativo ou uma espera ativa vinculados), ele avisa no chat; nada é forçado.
 
 <p align="center">
   <img src="docs/images/tasks-categories.png" alt="/tasks: as categorias com suas contagens" width="260">

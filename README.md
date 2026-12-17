@@ -301,7 +301,7 @@ Even when restricted, the Orca bot reads files with your rights, and an allowed 
 - **List.** Tap a category: its tasks, 5 per page, with `‹` `›` to page and Back. Tap a task's `#N` button to open it.
 - **Detail.** The task's activity timeline (comments, status changes, edits, and when each linked worker started and finished, with its one-line result), `‹ older` / `newer ›`, Refresh and Back.
 - **Answer a question.** If the task has a pending question with options, tap an option and confirm. The bridge checks the question is still the same and tells the Orca bot in the chat to record it.
-- **Done and Cancel.** Open tasks have both buttons. Each asks for confirmation first; a task with an open PR, a live worker or an active wait says so and offers "anyway".
+- **Done and Cancel.** Open tasks have both buttons. Each asks for confirmation in Telegram first; after you confirm, the bridge tells the Orca bot in chat and the bot closes the item itself, so it is not instant: the screen says "Sent to the bot" and the list shows the task as closed once the bot has done it. If the bot cannot close it (for example an open PR, a live worker or an active wait is linked), it tells you in the chat; nothing is forced.
 
 <p align="center">
   <img src="docs/images/tasks-categories.png" alt="/tasks: the categories with their counts" width="260">
