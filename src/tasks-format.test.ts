@@ -304,7 +304,10 @@ test('detail view: summary, options, events chat-style with no ids; same text fo
 test('detail windows: 10 latest events, older/newer by event id, no gaps, refresh keeps the window', () => {
   const events = Array.from({ length: 36 }, (_, i) => ev(i + 1, 'commented', { text: `Comment ${i + 1}` }))
   const { detail } = detailOf(events, { status: 'in_progress' })
-  const where = { group: 'closed' as const, page: 1 }
+  // [text, callback] of every button in a table cell, per table row
+const cellButtons = (blocks: RichBlock[]) =>
+  blocks.flatMap((b) => (b.type === 'table' ? b.cells.flatMap((r) => r.flatMap((c) => (typeof c.text === 'object' && !Array.isArray(c.text) && c.text.type === 'button' ? [[c.text.button.text, c.text.button.callback_data, c.text.button.style]] : []))) : []))
+const where = { group: 'closed' as const, page: 1 }
   const view = (anchor: string | null) => detailView(detail, anchor, where, { redact }, labels)
   const data = (v: ReturnType<typeof view>) => v.keyboard.inline_keyboard.map((r) => r.map((b) => b.callback_data))
   const shown = (v: ReturnType<typeof view>) => v.text.split('\n').filter((l) => /Comment \d+$/.test(l)).map((l) => Number(l.split('Comment ')[1]))
@@ -515,18 +518,30 @@ test('rich: redaction happens before the clip in blocks too', () => {
 test('rich: overview, group, detail, confirm, sent and gone all carry blocks; text and keyboard are the plain ones', () => {
   const o = overviewView('Bot', { needs_you: 2, in_progress: 1 }, labels)
   assert.deepEqual(o.rich.blocks[0], { type: 'heading', text: 'Tasks Bot', size: 3 })
-  assert.deepEqual(callbacksOf(o.rich.blocks), ['t:s:needs_you:0', 't:s:in_progress:0'])
+  // table: category button | count
+  assert.deepEqual(cellButtons(o.rich.blocks), [['🔴 Needs you', 't:s:needs_you:0', 'link'], ['🟡 In progress', 't:s:in_progress:0', 'link']])
+  const ot = o.rich.blocks.find((b) => b.type === 'table') as Extract<RichBlock, { type: 'table' }>
+  assert.deepEqual(ot.cells.map((r) => r[1].text), ['2', '1'])
   assert.deepEqual(o.rich.keyboard, { inline_keyboard: [] })
   assert.deepEqual(callbacksOf(o.rich.blocks), o.keyboard!.inline_keyboard.flat().map((b) => b.callback_data))
   assert.ok(o.keyboard!.inline_keyboard.length === 2, 'fallback keeps the bottom buttons')
+  // previous layout behind the constant: one button row per category, count in the text
+  const orow = overviewView('Bot', { needs_you: 2 }, labels, { buttonsInTable: false })
+  assert.deepEqual(orow.rich.blocks[1], { type: 'buttons', buttons: [{ text: '🔴 Needs you (2)', callback_data: 't:s:needs_you:0' }], align: 'left' })
   const items: BotItem[] = Array.from({ length: 7 }, (_, i) => ({ number: i + 1, title: `T${i}`, status: 'planned' }))
   const g = groupView('planned', items, 0, { redact }, labels)
-  const btns = g.rich.blocks.filter((b) => b.type === 'buttons')
-  assert.equal(btns.length, 5)
-  assert.deepEqual(btns.map((b) => b.type === 'buttons' && b.buttons[0].text), ['#1', '#2', '#3', '#4', '#5'])
+  assert.deepEqual(cellButtons(g.rich.blocks).map((x) => x[0]), ['#1', '#2', '#3', '#4', '#5'])
+  const gt = g.rich.blocks.find((b) => b.type === 'table') as Extract<RichBlock, { type: 'table' }>
+  assert.equal(gt.cells.length, 5)
+  assert.deepEqual(gt.cells.map((r) => r[1].text), ['T0', 'T1', 'T2', 'T3', 'T4'])
   assert.ok(g.text.includes('1. #1 T0'))
+  const qrow = { redact, buttonsInTable: false }
   const q = groupView('needs_you', [{ number: 9, title: 'Q', status: 'needs_you', question: 'Why?' }], 0, { redact }, labels)
   assert.deepEqual(q.rich.blocks.slice(1), [
+    { type: 'table', cells: [[{ text: { type: 'button', button: { text: '#9', callback_data: 't:i:9:needs_you:0', style: 'link' } } }, { text: 'Q — ❓ Why?' }]], is_bordered: true, is_compact: true }
+  ])
+  const qr = groupView('needs_you', [{ number: 9, title: 'Q', status: 'needs_you', question: 'Why?' }], 0, qrow, labels)
+  assert.deepEqual(qr.rich.blocks.slice(1), [
     { type: 'buttons', buttons: [{ text: '#9', callback_data: 't:i:9:needs_you:0', style: 'link' }], align: 'left' },
     { type: 'paragraph', text: 'Q' },
     { type: 'paragraph', text: '❓ Why?' }
@@ -671,6 +686,13 @@ const answerable = (extra: Record<string, unknown> = {}) =>
   }).detail
 // every callback_data anywhere in the blocks (content buttons, buttons in table cells), in order
 const callbacksOf = (blocks: RichBlock[]) => [...JSON.stringify(blocks).matchAll(/"callback_data":"([^"]+)"/g)].map((m) => m[1])
+// [text, callback, style] of every button in a table cell
+const cellButtons = (blocks: RichBlock[]) =>
+  blocks.flatMap((b) =>
+    b.type === 'table'
+      ? b.cells.flatMap((r) => r.flatMap((c) => (typeof c.text === 'object' && !Array.isArray(c.text) && c.text.type === 'button' ? [[c.text.button.text, c.text.button.callback_data, c.text.button.style]] : [])))
+      : []
+  )
 const where = { group: 'needs_you' as const, page: 0 }
 
 test('buttonRows splits into blocks of at most 8, keeps order and alignment', () => {
@@ -704,7 +726,8 @@ test('rich group list: one link button per task in the content, callbacks identi
   const g = groupView('planned', items, 1, { redact }, labels)
   const oldGrid = g.keyboard.inline_keyboard[0].map((b) => b.callback_data)
   assert.deepEqual(callbacksOf(g.rich.blocks), oldGrid)
-  assert.ok(g.rich.blocks.every((b) => b.type !== 'buttons' || (b.buttons.length === 1 && b.buttons[0].style === 'link')))
+  assert.ok(cellButtons(g.rich.blocks).every((x) => x[2] === 'link'))
+  assert.ok(g.rich.blocks.every((b) => b.type !== 'buttons'), 'no button needs its own row')
   const bottom = g.rich.keyboard!.inline_keyboard.flat().map((b) => b.callback_data)
   assert.deepEqual(bottom, g.keyboard.inline_keyboard.slice(1).flat().map((b) => b.callback_data)) // ‹ page › and Back
   assert.ok(bottom.every((c) => !c.startsWith('t:i:')), 'no task action duplicated at the bottom')
@@ -716,11 +739,11 @@ test('rich group list: fallback (plain text + keyboard) still offers every task 
   const items: BotItem[] = [{ number: 3, title: `${'a'.repeat(75)} TOKENABCDEFGH tail`, status: 'planned' }]
   const g = groupView('planned', items, 0, { redact: cutRedact }, labels)
   assert.deepEqual(g.keyboard.inline_keyboard[0], [{ text: '1', callback_data: 't:i:3:planned:0' }])
-  const para = g.rich.blocks.find((b) => b.type === 'paragraph') as Extract<RichBlock, { type: 'paragraph' }>
-  const text = String(para.text)
+  const tbl = g.rich.blocks.find((b) => b.type === 'table') as Extract<RichBlock, { type: 'table' }>
+  const text = String(tbl.cells[0][1].text)
   assert.ok(!text.includes('TOKEN') && text.startsWith('a'.repeat(75)), 'full title as text, redacted before the clip')
   const long = groupView('planned', [{ number: 1, title: 'w'.repeat(500), status: 'planned' }], 0, { redact }, labels)
-  assert.equal([...String((long.rich.blocks[2] as { text: string }).text)].length, 300, 'clipped only at the generous limit')
+  assert.equal([...String((long.rich.blocks.find((b) => b.type === 'table') as Extract<RichBlock, { type: 'table' }>).cells[0][1].text)].length, 300, 'clipped only at the generous limit')
   assert.deepEqual(callbacksOf(g.rich.blocks), ['t:i:3:planned:0'])
 })
 

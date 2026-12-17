@@ -1,7 +1,7 @@
 // /tasks: the pure parts. Groups the statuses of `orca bot item list --json`, parses its answer
 // through a whitelist, and builds the texts and inline keyboards of the two levels. No state: every
 // button carries what it needs in its callback data (`t:l`, `t:s:<group>:<page>`).
-import { buttonRows, isValidCallbackButton, cell, heading, paragraph, paragraphs, quote, richChars, table, type RichBlock, type RichButton, type RichTableCell } from './rich-message'
+import { buttonRows, isValidCallbackButton, cell, heading, paragraph, paragraphs, quote, richChars, table, type RichBlock, type RichButton, type RichTableCell, type RichText } from './rich-message'
 
 /** The one page of `orca bot item list --json` the bridge keeps: only what may ever be shown. */
 export type BotItem = { number: number; title: string; status: string; question?: string }
@@ -192,11 +192,21 @@ export type RichView = { blocks: RichBlock[]; keyboard?: Keyboard }
  */
 export type TasksView = { text: string; keyboard?: Keyboard; rich: RichView }
 
+/**
+ * Rich lists (categories, tasks): a table with the link-style button in the left cell and the text in the right
+ * one (`true`), or the previous layout, a button row per item (`false`). Buttons in cells are the construction of the
+ * detail's options table; flip this if Telegram ever refuses it (a refused message goes out plain anyway).
+ */
+export const LIST_BUTTONS_IN_TABLE = true
+const cellButton = (b: RichButton): RichText => ({ type: 'button', button: b })
+
 export function overviewView(
   botName: string,
   counts: Record<string, number>,
-  labels: TasksLabels
+  labels: TasksLabels,
+  layout: { buttonsInTable?: boolean } = {}
 ): TasksView {
+  const inTable = layout.buttonsInTable ?? LIST_BUTTONS_IN_TABLE
   const grouped = groupCounts(counts)
   const shown = TASK_GROUPS.filter((g) => grouped[g] > 0)
   const rows = shown.map((g) => [{ text: `${GROUP_ICON[g]} ${labels.groups[g]} (${grouped[g]})`, callback_data: tasksGroupData(g, 0) }])
@@ -206,7 +216,9 @@ export function overviewView(
   const blocks: RichBlock[] = [
     heading(first, 3),
     ...paragraphs(rest.join('\n')),
-    ...shown.flatMap((g) => buttonRows([{ text: `${GROUP_ICON[g]} ${labels.groups[g]} (${grouped[g]})`, callback_data: tasksGroupData(g, 0) }]))
+    ...(inTable
+      ? [table(shown.map((g) => [cell(cellButton({ text: `${GROUP_ICON[g]} ${labels.groups[g]}`, callback_data: tasksGroupData(g, 0), style: 'link' })), cell(String(grouped[g]))]))]
+      : shown.flatMap((g) => buttonRows([{ text: `${GROUP_ICON[g]} ${labels.groups[g]} (${grouped[g]})`, callback_data: tasksGroupData(g, 0) }])))
   ]
   return { text: labels.title(botName), keyboard: { inline_keyboard: rows }, rich: { blocks, keyboard: { inline_keyboard: [] } } }
 }
@@ -236,7 +248,7 @@ export function groupView(
   group: TaskGroup,
   items: BotItem[],
   page: number,
-  opts: { redact: (text: string) => string },
+  opts: { redact: (text: string) => string; buttonsInTable?: boolean },
   labels: TasksLabels
 ): TasksView & { keyboard: Keyboard } {
   const back = [{ text: labels.back, callback_data: tasksOverviewData }]
@@ -270,19 +282,30 @@ export function groupView(
   }
   const header = `${GROUP_ICON[group]} ${labels.groups[group]} (${items.length})${pages > 1 ? ` · ${labels.page(current + 1, pages)}` : ''}`
   const text = `${header}\n\n${lines.join('\n')}`
-  // Rich: a block cannot put a button inside a line of text, so each task is a short row with its number
-  // button (`#32`, same callback as the numbered grid) followed by the full title as normal wrapped text,
-  // then the question gist for Needs you. Paging and Back stay in the bottom keyboard. A number button that
-  // cannot be one (callback over 64 bytes) keeps its numbered button at the bottom.
+  // Rich, table layout: one row per task, the number button (`#32`, same callback as the numbered grid, link style)
+  // in the left cell and the full title (+ the question gist for Needs you) as wrapped text in the right one, so a
+  // button needs no line of its own. Row layout (constant off): a button row, then the title paragraph. Paging and
+  // Back stay in the bottom keyboard. A number button that cannot be one (callback over 64 bytes) keeps its numbered
+  // button at the bottom.
+  const inTable = opts.buttonsInTable ?? LIST_BUTTONS_IN_TABLE
   const body: RichBlock[] = []
+  const rows: RichTableCell[][] = []
   const leftover: Keyboard['inline_keyboard'][number] = []
   shown.forEach((item, n) => {
     const button: RichButton = { text: `#${item.number}`, callback_data: tasksDetailData(item.number, group, current, null), style: 'link' }
-    if (isValidCallbackButton(button)) body.push(...buttonRows([button]))
-    else leftover.push({ text: String(n + 1), callback_data: button.callback_data })
-    body.push(paragraph(clip(opts.redact(item.title), RICH_TITLE_CHARS)))
-    if (withQuestion && item.question) body.push(paragraph(`❓ ${clip(opts.redact(item.question), RICH_QUESTION_CHARS)}`))
+    const valid = isValidCallbackButton(button)
+    if (!valid) leftover.push({ text: String(n + 1), callback_data: button.callback_data })
+    const title = clip(opts.redact(item.title), RICH_TITLE_CHARS)
+    const question = withQuestion && item.question ? clip(opts.redact(item.question), RICH_QUESTION_CHARS) : ''
+    if (inTable) {
+      rows.push([cell(valid ? cellButton(button) : `#${item.number}`), cell(question ? `${title} — ❓ ${question}` : title)])
+    } else {
+      if (valid) body.push(...buttonRows([button]))
+      body.push(paragraph(title))
+      if (question) body.push(paragraph(`❓ ${question}`))
+    }
   })
+  if (inTable) body.push(table(rows))
   const keyboard = { inline_keyboard: [...grid, ...(nav.length ? [nav] : []), back] }
   const richKeyboard = { inline_keyboard: [...(leftover.length ? [leftover] : []), ...(nav.length ? [nav] : []), back] }
   return {
