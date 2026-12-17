@@ -7460,8 +7460,9 @@ test('task actions: a gone item or one that closed meanwhile is refused with a m
 })
 
 test('task actions: a role without taskActions is refused and the CLI is never called; the buttons are not shown to it', async () => {
-  const noActions = [{ id: 'member', name: 'Member', permissions: ['chat', 'tasks'], prompt: '', runAutomationIds: null }]
-  await withRoles({ allowedUserIds: '43', roleAssignments: { '43': 'member' }, roles: asJson(noActions) }, async (controller, deps) => {
+  // a custom role: the saved-Member migration only touches the built-in Member
+  const noActions = [...defaultRoles(), { id: 'viewer', name: 'Viewer', permissions: ['chat', 'tasks'], prompt: '', runAutomationIds: null }]
+  await withRoles({ allowedUserIds: '43', roleAssignments: { '43': 'viewer' }, roles: asJson(noActions) }, async (controller, deps) => {
     deps.taskShows.set(7, showOf(7, { botId: 'bot-1', name: 'Assistant' }))
     await within(controller.handleIncomingUpdate(buttonUpdate(1, 43, 43, 't:i:7:planned:0')), 'detail')
     assert.ok(cbs(lastEdit(deps)).every((c) => !/^t:[kzf]:/.test(c)))
@@ -7485,5 +7486,18 @@ test('task actions: rich path has the buttons and Confirm in the content (no dup
     const conf = deps.rich.edited.at(-1)!
     assert.ok(richBlocksText(conf.message.blocks).includes('t:z:7:planned:0:c'))
     assert.equal(conf.replyMarkup, undefined)
+  })
+})
+
+test('task actions: a Member saved before the permission existed gets it once (migration); Stranger never', async () => {
+  const saved = [
+    { id: 'full', name: 'Full access', permissions: [], prompt: '', runAutomationIds: null },
+    { id: 'member', name: 'Member', permissions: ['chat', 'tasks'], prompt: '', runAutomationIds: null },
+    { id: 'stranger', name: 'Stranger', permissions: ['chat'], prompt: '', runAutomationIds: null }
+  ]
+  await withRoles({ allowedUserIds: '43', roleAssignments: { '43': 'member' }, roles: asJson(saved) }, async (controller, deps) => {
+    deps.taskShows.set(7, showOf(7, { botId: 'bot-1', name: 'Assistant' }))
+    await within(controller.handleIncomingUpdate(buttonUpdate(1, 43, 43, 't:z:7:planned:0:d')), 'member closes')
+    assert.deepEqual(deps.closeCalls, [{ number: 7, op: 'done', force: false }])
   })
 })

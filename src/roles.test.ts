@@ -104,3 +104,9 @@ test('taskActions: needs t:k / t:z / t:f callbacks; Full has it, Stranger never;
   const forced = normalizeRoles([{ id: 'stranger', name: 'Stranger', permissions: ['chat', 'taskActions'] }])
   assert.ok(!roleAllows(forced[2], 'taskActions'))
 })
+
+test('taskActions is on by default for Full and Member, never for Stranger', () => {
+  const [full, member, stranger] = normalizeRoles([])
+  assert.ok(roleAllows(full, 'taskActions') && roleAllows(member, 'taskActions'))
+  assert.ok(!roleAllows(stranger, 'taskActions'))
+})

@@ -5058,6 +5058,7 @@ function isRepeatedFailure(failures: Map<string, string>, site: string, err: unk
 const STORAGE_MIGRATION_ID = 'migration.bridgeId'
 // Set once the built-in Member roles of existing bridges have been given 'tasks'.
 const STORAGE_TASKS_MIGRATION = 'migration.tasksPermission'
+const STORAGE_TASK_ACTIONS_MIGRATION = 'migration.taskActionsPermission'
 
 // Runs every bridge side by side and owns what they share: the bridge list, the Orca bot list,
 // the log, debug logging, the status bar and the panel requests.
@@ -5161,8 +5162,9 @@ export class BridgeManager {
   private async loadBridges(): Promise<StoredBridge[]> {
     const saved = await this.orca.storage.get(STORAGE_BRIDGES)
     if (!Array.isArray(saved)) {
-      // Nothing saved yet: the default Member role already has 'tasks'.
+      // Nothing saved yet: the default Member role already has 'tasks' and 'taskActions'.
       await this.orca.storage.set(STORAGE_TASKS_MIGRATION, true)
+      await this.orca.storage.set(STORAGE_TASK_ACTIONS_MIGRATION, true)
       return [await this.migrateLegacy()]
     }
     // A migration that stopped after recording the bridge still has old keys to delete.
@@ -5187,6 +5189,18 @@ export class BridgeManager {
       }
       await this.orca.storage.set(STORAGE_BRIDGES, toPlainJson(bridges))
       await this.orca.storage.set(STORAGE_TASKS_MIGRATION, true)
+    }
+    // Done / Cancel from /tasks (owner decision: Members too). A Member saved before it gets the permission once; after that the owner's choice stays.
+    if ((await this.orca.storage.get(STORAGE_TASK_ACTIONS_MIGRATION)) !== true) {
+      for (const b of bridges) {
+        b.roles = b.roles.map((r) =>
+          r.id === MEMBER_ROLE_ID && !r.permissions.includes('taskActions')
+            ? { ...r, permissions: ROLE_PERMISSIONS.filter((p) => p === 'taskActions' || r.permissions.includes(p)) }
+            : r
+        )
+      }
+      await this.orca.storage.set(STORAGE_BRIDGES, toPlainJson(bridges))
+      await this.orca.storage.set(STORAGE_TASK_ACTIONS_MIGRATION, true)
     }
     return bridges
   }

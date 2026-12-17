@@ -16,7 +16,7 @@ export type RolePermission =
   | 'sync'
   | 'automations'
   | 'tasks'
-  // Done / Cancel of a task from /tasks: closing items is destructive, so Full access only by default.
+  // Done / Cancel of a task from /tasks. On by default for Full access and Member (owner decision), never Stranger.
   | 'taskActions'
   | 'run'
   // [Details] under a failed answer, in a private chat: the technical cause (token masked).
@@ -81,7 +81,7 @@ export function defaultRoles(): BridgeRole[] {
     {
       id: MEMBER_ROLE_ID,
       name: 'Member',
-      permissions: ['chat', 'status', 'newPrivate', 'tasks'],
+      permissions: ['chat', 'status', 'newPrivate', 'tasks', 'taskActions'],
       prompt: '',
       runAutomationIds: null
     },
