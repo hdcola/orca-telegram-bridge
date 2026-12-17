@@ -110,6 +110,8 @@ export type TasksCallback =
   | { kind: 'detail'; number: number; group: TaskGroup; page: number; anchor: string | null }
   | { kind: 'noop' }
   // Answer a question's option: 'ask' shows the confirmation, 'confirm' sends it.
+  // Done / Cancel of an open item: 'ask' shows the confirmation, 'confirm' writes, 'force' writes with --force.
+  | { kind: 'action'; step: 'ask' | 'confirm' | 'force'; op: 'done' | 'cancel'; number: number; group: TaskGroup; page: number }
   | { kind: 'answer'; step: 'ask' | 'confirm'; number: number; group: TaskGroup; page: number; eventId: string; decision: number; option: number }
 
 export const tasksOverviewData = 't:l'
@@ -117,6 +119,14 @@ export const tasksNoopData = 't:n'
 export const tasksGroupData = (group: TaskGroup, page: number) => `t:s:${group}:${page}`
 export const tasksDetailData = (number: number, group: TaskGroup, page: number, anchor: string | null) =>
   anchor ? `t:e:${number}:${group}:${page}:${anchor}` : `t:i:${number}:${group}:${page}`
+
+export const tasksActionData = (step: 'ask' | 'confirm' | 'force', op: 'done' | 'cancel', number: number, group: TaskGroup, page: number) =>
+  `t:${step === 'ask' ? 'k' : step === 'confirm' ? 'z' : 'f'}:${number}:${group}:${page}:${op === 'done' ? 'd' : 'c'}`
+
+/** An item the actions apply to: planned, in progress, waiting or waiting on the owner. Closed and unknown statuses are not. */
+export function isOpenStatus(status: string): boolean {
+  return ['planned', 'in_progress', 'waiting', 'needs_you'].includes(normalizeStatus(status))
+}
 
 export const tasksAnswerData = (
   step: 'ask' | 'confirm',
@@ -134,6 +144,10 @@ export function parseTasksCallback(data: string): TasksCallback | null {
   if (data === tasksNoopData) return { kind: 'noop' }
   const m = /^t:s:([a-z_]+):(\d{1,4})$/.exec(data)
   if (m && (TASK_GROUPS as readonly string[]).includes(m[1])) return { kind: 'group', group: m[1] as TaskGroup, page: Number(m[2]) }
+  const k = /^t:([kzf]):(\d{1,9}):([a-z_]+):(\d{1,4}):([dc])$/.exec(data)
+  if (k && (TASK_GROUPS as readonly string[]).includes(k[3])) {
+    return { kind: 'action', step: k[1] === 'k' ? 'ask' : k[1] === 'z' ? 'confirm' : 'force', op: k[5] === 'd' ? 'done' : 'cancel', number: Number(k[2]), group: k[3] as TaskGroup, page: Number(k[4]) }
+  }
   const a = /^t:([ay]):(\d{1,9}):([a-z_]+):(\d{1,4}):([A-Za-z0-9_-]{1,12}):(\d{1,2}):(\d{1,2})$/.exec(data)
   if (a && (TASK_GROUPS as readonly string[]).includes(a[3])) {
     return { kind: 'answer', step: a[1] === 'a' ? 'ask' : 'confirm', number: Number(a[2]), group: a[3] as TaskGroup, page: Number(a[4]), eventId: a[5], decision: Number(a[6]), option: Number(a[7]) }
@@ -180,6 +194,23 @@ export type DetailLabels = {
   staleQuestion: string
   freeTextHint: string
   fields: Record<'title' | 'doneMeans' | 'description', string>
+  actions: ActionLabels
+}
+
+/** Done / Cancel of an item (SPEC-task-actions.md). */
+export type ActionLabels = {
+  done: string
+  cancelItem: string
+  confirmDone: (number: number, title: string) => string
+  confirmCancel: (number: number, title: string) => string
+  blocked: (number: number, title: string) => string
+  doneAnyway: string
+  cancelAnyway: string
+  resultDone: (number: number, title: string) => string
+  resultCanceled: (number: number, title: string) => string
+  notOpen: string
+  doneToast: string
+  canceledToast: string
 }
 
 export type Keyboard = { inline_keyboard: { text: string; callback_data: string }[][] }
@@ -689,6 +720,15 @@ function answerButtons(d: TaskDetail, where: { group: TaskGroup; page: number },
   )
 }
 
+/** The Done / Cancel buttons of an open item. */
+function actionButtons(d: TaskDetail, where: { group: TaskGroup; page: number }, labels: TasksLabels): RichButton[] {
+  const a = labels.detail.actions
+  return [
+    { text: a.done, callback_data: tasksActionData('ask', 'done', d.number, where.group, where.page), style: 'success' },
+    { text: a.cancelItem, callback_data: tasksActionData('ask', 'cancel', d.number, where.group, where.page), style: 'danger' }
+  ]
+}
+
 /** Buttons under the detail: answer options, `‹ older` / `newer ›`, Refresh and Back. */
 function detailKeyboard(
   d: TaskDetail,
@@ -698,7 +738,8 @@ function detailKeyboard(
   room: number,
   opts: { redact: (text: string) => string },
   labels: TasksLabels,
-  includeAnswers = true
+  includeAnswers = true,
+  includeActions = false
 ): Keyboard {
   const l = labels.detail
   const n = d.events.length
@@ -718,6 +759,7 @@ function detailKeyboard(
   const answerRows: Keyboard['inline_keyboard'] = []
   if (includeAnswers) for (const dec of answerButtons(d, where, opts)) for (const b of dec) answerRows.push([{ text: b.text, callback_data: b.callback_data }])
   rows.unshift(...answerRows)
+  if (includeActions) rows.push(actionButtons(d, where, labels).map((b) => ({ text: b.text, callback_data: b.callback_data })))
   const refreshAnchor = n > 0 && a < n - 1 ? d.events[a].id : null
   rows.push([
     { text: l.refresh, callback_data: tasksDetailData(d.number, where.group, where.page, refreshAnchor) },
@@ -738,10 +780,11 @@ export function detailView(
   d: TaskDetail,
   anchor: string | null,
   where: { group: TaskGroup; page: number },
-  opts: { redact: (text: string) => string; optionsInTable?: boolean },
+  opts: { redact: (text: string) => string; optionsInTable?: boolean; actions?: boolean },
   labels: TasksLabels
 ): TasksView & { keyboard: Keyboard } {
   const l = labels.detail
+  const withActions = opts.actions === true && isOpenStatus(d.status)
   // Redact the whole text first, then clip: a clip before redacting could leave a secret's prefix unmasked.
   const safe = (text: string, max: number) => clip(opts.redact(text), max)
   const n = d.events.length
@@ -760,7 +803,7 @@ export function detailView(
     body.push(l.activity(win.lo + 1, win.a + 1, n))
     for (let i = win.lo; i <= win.a; i++) body.push(i === win.a && lines[i].length > Math.max(room, 200) ? clip(lines[i], Math.max(room, 200)) : lines[i])
   }
-  const keyboard = detailKeyboard(d, where, lengths, win, room, opts, labels)
+  const keyboard = detailKeyboard(d, where, lengths, win, room, opts, labels, true, withActions)
   let text = opts.redact(body.join('\n'))
   if (text.length > DETAIL_HARD_LIMIT) text = `${text.slice(0, DETAIL_HARD_LIMIT - 1)}…`
 
@@ -787,6 +830,7 @@ export function detailView(
   const q = d.question
   const rowShown = !!q && q.eventId !== '' && d.events.slice(richWin.lo, richWin.a + 1).some((e) => e.id === q.eventId)
   blocks.push(...boxFor(!rowShown))
+  if (withActions) blocks.push(...buttonRows(actionButtons(d, where, labels)))
   const richKeyboard = detailKeyboard(d, where, richLengths, richWin, richRoom, opts, labels, !inlineOk)
 
   return { text, keyboard, rich: { blocks, keyboard: richKeyboard } }
@@ -872,4 +916,44 @@ export function sentView(option: string, target: AnswerTarget, opts: { redact: (
     rich: { blocks: paragraphs(text) },
     keyboard: { inline_keyboard: [[{ text: labels.detail.refresh, callback_data: tasksDetailData(target.number, target.group, target.page, null) }]] }
   }
+}
+
+// ---- Done / Cancel of an item ----
+
+export type ActionTarget = Extract<TasksCallback, { kind: 'action' }>
+
+/** The confirmation: names the action and the item; Confirm writes, Back returns to the detail. */
+export function confirmActionView(detail: TaskDetail, target: ActionTarget, opts: { redact: (text: string) => string }, labels: TasksLabels): TasksView & { keyboard: Keyboard } {
+  const a = labels.detail.actions
+  const title = clip(opts.redact(detail.title), 120)
+  const text = target.op === 'done' ? a.confirmDone(detail.number, title) : a.confirmCancel(detail.number, title)
+  const confirm: RichButton = { text: labels.detail.confirm, callback_data: tasksActionData('confirm', target.op, target.number, target.group, target.page), style: target.op === 'cancel' ? 'danger' : 'success' }
+  const back: RichButton = { text: labels.back, callback_data: tasksDetailData(target.number, target.group, target.page, null) }
+  return {
+    text,
+    rich: { blocks: [...paragraphs(text), ...buttonRows([confirm, back])], keyboard: { inline_keyboard: [] } },
+    keyboard: { inline_keyboard: [[{ text: confirm.text, callback_data: confirm.callback_data }, { text: back.text, callback_data: back.callback_data }]] }
+  }
+}
+
+/** The CLI refused because open work is linked: say so plainly and offer the explicit "anyway". */
+export function blockedActionView(detail: TaskDetail, target: ActionTarget, opts: { redact: (text: string) => string }, labels: TasksLabels): TasksView & { keyboard: Keyboard } {
+  const a = labels.detail.actions
+  const text = a.blocked(detail.number, clip(opts.redact(detail.title), 120))
+  const anyway: RichButton = { text: target.op === 'done' ? a.doneAnyway : a.cancelAnyway, callback_data: tasksActionData('force', target.op, target.number, target.group, target.page), style: 'danger' }
+  const back: RichButton = { text: labels.back, callback_data: tasksDetailData(target.number, target.group, target.page, null) }
+  return {
+    text,
+    rich: { blocks: [...paragraphs(text), ...buttonRows([anyway, back])], keyboard: { inline_keyboard: [] } },
+    keyboard: { inline_keyboard: [[{ text: anyway.text, callback_data: anyway.callback_data }, { text: back.text, callback_data: back.callback_data }]] }
+  }
+}
+
+/** After a successful write: a short result and Back (the list is re-read when Back is tapped). */
+export function actionResultView(detail: TaskDetail, target: ActionTarget, opts: { redact: (text: string) => string }, labels: TasksLabels): TasksView & { keyboard: Keyboard } {
+  const a = labels.detail.actions
+  const title = clip(opts.redact(detail.title), 120)
+  const text = target.op === 'done' ? a.resultDone(detail.number, title) : a.resultCanceled(detail.number, title)
+  const back = { text: labels.back, callback_data: tasksGroupData(target.group, target.page) }
+  return { text, rich: { blocks: paragraphs(text) }, keyboard: { inline_keyboard: [[back]] } }
 }

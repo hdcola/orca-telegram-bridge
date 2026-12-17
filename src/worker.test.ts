@@ -74,6 +74,8 @@ function makeMockDeps(overrides: Partial<{ telegram: Partial<TelegramClient>; or
   // Raw `orca bot item show --json` answers by task number (`{ item, events }`), and the numbers asked for.
   const taskShows = new Map<number, unknown>()
   const showCalls: number[] = []
+  const closeCalls: { number: number; op: string; force?: boolean }[] = []
+  const closeState: { error: Error | null; close: boolean } = { error: null, close: true }
   // Default-scope menus only: default language (what most tests count), and every menu with its
   // language in registeredMenus. Per-chat menus are in chatMenus, removed ones in deletedChatMenus.
   const registeredCommands: TelegramBotCommand[][] = []
@@ -315,6 +317,15 @@ function makeMockDeps(overrides: Partial<{ telegram: Partial<TelegramClient>; or
       if (!taskShows.has(number)) throw new Error(`No item ${number} on this computer. \`orca bot item list --all\` lists them.`)
       return parseTaskDetail(taskShows.get(number))
     },
+    // A fake `orca bot item done|cancel`: records the call, can fail, and closes the stored item.
+    async closeBotItem(number, options) {
+      closeCalls.push({ number, ...options })
+      if (closeState.error && !(options.force && closeState.error.message.includes('FORCE_OK'))) throw closeState.error
+      if (closeState.close) {
+        const raw = taskShows.get(number) as { item: { status: string } } | undefined
+        if (raw) raw.item.status = options.op === 'done' ? 'done' : 'canceled'
+      }
+    },
     async openPanel(pluginKey, panelId) {
       openedPanels.push({ pluginKey, panelId })
     },
@@ -371,6 +382,8 @@ function makeMockDeps(overrides: Partial<{ telegram: Partial<TelegramClient>; or
     itemCalls,
     taskItems,
     taskShows,
+    closeCalls,
+    closeState,
     showCalls,
     registeredCommands,
     registeredMenus,
@@ -7080,7 +7093,8 @@ test('task detail: the same for Member and Full, in private and in a group; no i
     assert.match(full.text, /^#7 Task 7\n🟡 In progress\n🎯 Done when green\n🔗 A worker — working \(claude\)\n\nActivity 1–2 of 2\n/)
     assert.match(full.text, /💬 owner: Please use token /)
     for (const secret of ['TEST_TOKEN', 'uid-secret', 'chat-secret', 'madeby', 'ctx_secretref', 'REPORT', 'device-secret', 'bot-1']) assert.ok(!full.text.includes(secret), secret)
-    assert.deepEqual(full.replyMarkup?.inline_keyboard.map((r) => r.map((b) => b.callback_data)), [['t:i:7:planned:2', 't:s:planned:2']])
+    // (plus the Done / Cancel row for a role with taskActions, see SPEC-task-actions.md)
+    assert.deepEqual(full.replyMarkup?.inline_keyboard.map((r) => r.map((b) => b.callback_data)).filter((r) => !r[0].startsWith('t:k:')), [['t:i:7:planned:2', 't:s:planned:2']])
     assert.deepEqual(deps.showCalls, [7])
 
     await within(controller.handleIncomingUpdate(buttonUpdate(2, 43, 43, 't:i:7:planned:2')), 'member')
@@ -7375,5 +7389,101 @@ test('rich /tasks: "message is not modified" on a rich edit is success: no plain
     assert.equal(deps.editedMessages.length, 0, 'not resent as plain text')
     assert.equal(deps.answeredCallbacks.at(-1)?.text, undefined)
     assert.ok(!manager.getState().logs.some((e) => e.level === 'warn' || e.level === 'error'))
+  })
+})
+
+// ---- Done / Cancel of a task (SPEC-task-actions.md) ----
+
+const lastEdit = (deps: ReturnType<typeof makeMockDeps>) => deps.editedMessages.at(-1)!
+const cbs = (m: { replyMarkup?: { inline_keyboard: { callback_data: string }[][] } }) => m.replyMarkup?.inline_keyboard.flat().map((b) => b.callback_data) ?? []
+
+test('task actions: detail shows Done / Cancel for an open item; ask -> confirmation naming the item; confirm -> CLI call, result with Back; audit', async () => {
+  await withRoles({ allowedUserIds: '42', roleAssignments: { '42': 'full' } }, async (controller, deps) => {
+    deps.taskShows.set(7, showOf(7, { botId: 'bot-1', name: 'Assistant' }))
+    await within(controller.handleIncomingUpdate(buttonUpdate(1, 42, 42, 't:i:7:planned:2')), 'detail')
+    assert.ok(cbs(lastEdit(deps)).includes('t:k:7:planned:2:d') && cbs(lastEdit(deps)).includes('t:k:7:planned:2:c'))
+    await within(controller.handleIncomingUpdate(buttonUpdate(2, 42, 42, 't:k:7:planned:2:d')), 'ask done')
+    assert.equal(deps.closeCalls.length, 0, 'asking never writes')
+    assert.ok(lastEdit(deps).text.includes('#7 Task 7'))
+    assert.deepEqual(cbs(lastEdit(deps)), ['t:z:7:planned:2:d', 't:i:7:planned:2'])
+    await within(controller.handleIncomingUpdate(buttonUpdate(3, 42, 42, 't:z:7:planned:2:d')), 'confirm done')
+    assert.deepEqual(deps.closeCalls, [{ number: 7, op: 'done', force: false }])
+    assert.ok(lastEdit(deps).text.includes('#7 Task 7'))
+    assert.deepEqual(cbs(lastEdit(deps)), ['t:s:planned:2'], 'Back re-reads the list')
+    await within(controller.handleIncomingUpdate(buttonUpdate(4, 42, 42, 't:z:7:planned:2:d')), 'second tap')
+    assert.equal(deps.closeCalls.length, 1, 'a closed item is not closed twice')
+    assert.equal(deps.answeredCallbacks.at(-1)?.text, t('en').tasks.detail.actions.notOpen)
+  })
+})
+
+test('task actions: cancel passes no force; a closed item shows no action buttons; callbacks stay within 64 bytes', async () => {
+  await withRoles({ allowedUserIds: '42', roleAssignments: { '42': 'full' } }, async (controller, deps) => {
+    deps.taskShows.set(9, showOf(9, { botId: 'bot-1', name: 'Assistant' }, { status: 'in_progress' }))
+    await within(controller.handleIncomingUpdate(buttonUpdate(1, 42, 42, 't:z:9:in_progress:9999:c')), 'cancel')
+    assert.deepEqual(deps.closeCalls, [{ number: 9, op: 'cancel', force: false }])
+    await within(controller.handleIncomingUpdate(buttonUpdate(2, 42, 42, 't:i:9:in_progress:9999')), 'detail of a canceled item')
+    assert.ok(cbs(lastEdit(deps)).every((c) => !/^t:[kzf]:/.test(c)))
+    assert.ok(Buffer.byteLength('t:z:999999999:in_progress:9999:d') <= 64)
+  })
+})
+
+test('task actions: open work linked -> plain message and "anyway"; the force tap writes with --force; other failures keep the screen', async () => {
+  await withRoles({ allowedUserIds: '42', roleAssignments: { '42': 'full' } }, async (controller, deps) => {
+    deps.taskShows.set(7, showOf(7, { botId: 'bot-1', name: 'Assistant' }))
+    deps.closeState.error = new Error('Refusing to close: an open PR is linked (FORCE_OK)')
+    await within(controller.handleIncomingUpdate(buttonUpdate(1, 42, 42, 't:z:7:planned:0:d')), 'blocked')
+    assert.equal(deps.closeCalls.length, 1)
+    assert.ok(lastEdit(deps).text.includes('has open work'))
+    assert.deepEqual(cbs(lastEdit(deps)), ['t:f:7:planned:0:d', 't:i:7:planned:0'])
+    await within(controller.handleIncomingUpdate(buttonUpdate(2, 42, 42, 't:f:7:planned:0:d')), 'force')
+    assert.deepEqual(deps.closeCalls.at(-1), { number: 7, op: 'done', force: true })
+    assert.ok(lastEdit(deps).text.includes('Marked #7'))
+    // a failure that is not about linked work: an alert, the screen stays
+    deps.taskShows.set(8, showOf(8, { botId: 'bot-1', name: 'Assistant' }))
+    deps.closeState.error = new Error('orca exploded')
+    const edits = deps.editedMessages.length
+    await within(controller.handleIncomingUpdate(buttonUpdate(3, 42, 42, 't:z:8:planned:0:c')), 'failure')
+    assert.equal(deps.editedMessages.length, edits)
+    assert.ok(deps.answeredCallbacks.at(-1)!.text!.includes('orca exploded'))
+  })
+})
+
+test('task actions: a gone item or one that closed meanwhile is refused with a message; the CLI is not called', async () => {
+  await withRoles({ allowedUserIds: '42', roleAssignments: { '42': 'full' } }, async (controller, deps) => {
+    await within(controller.handleIncomingUpdate(buttonUpdate(1, 42, 42, 't:z:404:planned:0:d')), 'gone')
+    assert.equal(deps.closeCalls.length, 0)
+    assert.equal(lastEdit(deps).text, t('en').tasks.detail.gone)
+    deps.taskShows.set(7, showOf(7, { botId: 'bot-OTHER', name: 'Other' }))
+    await within(controller.handleIncomingUpdate(buttonUpdate(2, 42, 42, 't:z:7:planned:0:d')), 'other bot')
+    assert.equal(deps.closeCalls.length, 0)
+  })
+})
+
+test('task actions: a role without taskActions is refused and the CLI is never called; the buttons are not shown to it', async () => {
+  const noActions = [{ id: 'member', name: 'Member', permissions: ['chat', 'tasks'], prompt: '', runAutomationIds: null }]
+  await withRoles({ allowedUserIds: '43', roleAssignments: { '43': 'member' }, roles: asJson(noActions) }, async (controller, deps) => {
+    deps.taskShows.set(7, showOf(7, { botId: 'bot-1', name: 'Assistant' }))
+    await within(controller.handleIncomingUpdate(buttonUpdate(1, 43, 43, 't:i:7:planned:0')), 'detail')
+    assert.ok(cbs(lastEdit(deps)).every((c) => !/^t:[kzf]:/.test(c)))
+    for (const [i, d] of ['t:k:7:planned:0:d', 't:z:7:planned:0:d', 't:f:7:planned:0:c'].entries()) {
+      await within(controller.handleIncomingUpdate(buttonUpdate(2 + i, 43, 43, d)), 'refused')
+      assert.equal(deps.answeredCallbacks.at(-1)?.text, t('en').notAllowedForRole)
+    }
+    assert.equal(deps.closeCalls.length, 0)
+  })
+})
+
+test('task actions: rich path has the buttons and Confirm in the content (no duplicate at the bottom); the plain fallback keeps them at the bottom', async () => {
+  await withRoles({ allowedUserIds: '42', roleAssignments: { '42': 'full' } }, async (controller, deps) => {
+    deps.rich.accept = true
+    deps.taskShows.set(7, showOf(7, { botId: 'bot-1', name: 'Assistant' }))
+    await within(controller.handleIncomingUpdate(buttonUpdate(1, 42, 42, 't:i:7:planned:0')), 'rich detail')
+    const edit = deps.rich.edited.at(-1)!
+    assert.ok(richBlocksText(edit.message.blocks).includes('t:k:7:planned:0:d'))
+    assert.ok(cbs(edit).every((c) => !/^t:[kzf]:/.test(c)), 'not duplicated in reply_markup')
+    await within(controller.handleIncomingUpdate(buttonUpdate(2, 42, 42, 't:k:7:planned:0:c')), 'rich confirm')
+    const conf = deps.rich.edited.at(-1)!
+    assert.ok(richBlocksText(conf.message.blocks).includes('t:z:7:planned:0:c'))
+    assert.equal(conf.replyMarkup, undefined)
   })
 })
